@@ -27,7 +27,9 @@ import (
 
 const master = "master"
 
-var commit = regexp.MustCompile("^[a-f0-9]{40}$")
+// commit matches Git object IDs used in release target_commitish values.
+// SHA-1 repositories use 40 hex characters; SHA-256 repositories use 64.
+var commit = regexp.MustCompile("^(?:[a-f0-9]{40}|[a-f0-9]{64})$")
 
 type branchSet struct {
 	exists map[string]bool

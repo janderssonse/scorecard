@@ -252,7 +252,64 @@ func TestBranchProtection(t *testing.T) {
 				CodeownersFiles: []string{},
 			},
 		},
-		// TODO: Add tests for commitSHA regex matching.
+		{
+			name: "sha1-release-target-is-ignored",
+			releases: []clients.Release{
+				{
+					TargetCommitish: "2cef47bebf60da141b78b085f3dea3b5733dcc12",
+				},
+			},
+			branches: branchesArg{
+				{
+					name:          defaultBranchName,
+					defaultBranch: true,
+					branchRef: &clients.BranchRef{
+						Name: &defaultBranchName,
+					},
+				},
+				{
+					name: "2cef47bebf60da141b78b085f3dea3b5733dcc12",
+					err:  errBPTest,
+				},
+			},
+			want: checker.BranchProtectionsData{
+				Branches: []clients.BranchRef{
+					{
+						Name: &defaultBranchName,
+					},
+				},
+				CodeownersFiles: []string{},
+			},
+		},
+		{
+			name: "sha256-release-target-is-ignored",
+			releases: []clients.Release{
+				{
+					TargetCommitish: "fca13c48b17c27fdd2dc6956ba8aae51817597cb74728d295df66bc33d632daf",
+				},
+			},
+			branches: branchesArg{
+				{
+					name:          defaultBranchName,
+					defaultBranch: true,
+					branchRef: &clients.BranchRef{
+						Name: &defaultBranchName,
+					},
+				},
+				{
+					name: "fca13c48b17c27fdd2dc6956ba8aae51817597cb74728d295df66bc33d632daf",
+					err:  errBPTest,
+				},
+			},
+			want: checker.BranchProtectionsData{
+				Branches: []clients.BranchRef{
+					{
+						Name: &defaultBranchName,
+					},
+				},
+				CodeownersFiles: []string{},
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

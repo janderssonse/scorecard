@@ -16,13 +16,18 @@
 package git
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -48,14 +53,17 @@ var (
 )
 
 type Client struct {
-	repo           clients.Repo
-	errListCommits error
-	gitRepo        *git.Repository
-	worktree       *git.Worktree
-	listCommits    *sync.Once
-	tempDir        string
-	commits        []clients.Commit
-	commitDepth    int
+	repo                   clients.Repo
+	errListCommits         error
+	gitRepo                *git.Repository
+	worktree               *git.Worktree
+	nativeGit              bool
+	nativeGitDefaultBranch string
+	shallowHeadClone       bool
+	listCommits            *sync.Once
+	tempDir                string
+	commits                []clients.Commit
+	commitDepth            int
 }
 
 func (c *Client) InitRepo(repo clients.Repo, commitSHA string, commitDepth int) error {
@@ -63,6 +71,10 @@ func (c *Client) InitRepo(repo clients.Repo, commitSHA string, commitDepth int) 
 	c.Close()
 	c.listCommits = new(sync.Once)
 	c.commits = nil
+	c.nativeGit = false
+	c.nativeGitDefaultBranch = ""
+	c.gitRepo = nil
+	c.worktree = nil
 
 	// init
 	c.commitDepth = commitDepth
@@ -79,22 +91,32 @@ func (c *Client) InitRepo(repo clients.Repo, commitSHA string, commitDepth int) 
 		}
 		c.gitRepo, err = git.PlainOpen(tempDir)
 		if err != nil {
-			return fmt.Errorf("git.PlainOpen: %w", err)
+			if nativeErr := c.initNativeGitExisting(commitSHA); nativeErr != nil {
+				return fmt.Errorf("git.PlainOpen: %w", err)
+			}
+			err = nil
 		}
 	} else {
-		if !strings.HasPrefix(uri, "https://") && !strings.HasPrefix(uri, "ssh://") {
+		if !strings.HasPrefix(uri, "https://") && !strings.HasPrefix(uri, "http://") && !strings.HasPrefix(uri, "ssh://") {
 			uri = "https://" + uri
 		}
 		if !strings.HasSuffix(uri, ".git") {
 			uri += ".git"
 		}
-		c.gitRepo, err = git.PlainClone(tempDir, false /*isBare*/, &git.CloneOptions{
-			URL:      uri,
-			Progress: os.Stdout,
-		})
+		cloneOptions := newCloneOptions(uri, commitSHA, commitDepth, c.shallowHeadClone)
+		c.gitRepo, err = git.PlainClone(tempDir, false /*isBare*/, cloneOptions)
+		if err != nil && isSHA256ObjectFormatError(err) {
+			if nativeErr := c.cloneNativeGit(uri, commitSHA, commitDepth); nativeErr != nil {
+				return fmt.Errorf("git.PlainClone: %w; native git fallback: %v %s", err, nativeErr, redactGitArg(uri))
+			}
+			err = nil
+		}
 	}
 	if err != nil {
-		return fmt.Errorf("git.PlainClone: %w %s", err, uri)
+		return fmt.Errorf("git.PlainClone: %w %s", err, redactGitArg(uri))
+	}
+	if c.nativeGit {
+		return nil
 	}
 	c.tempDir = tempDir
 	c.worktree, err = c.gitRepo.Worktree()
@@ -115,8 +137,31 @@ func (c *Client) InitRepo(repo clients.Repo, commitSHA string, commitDepth int) 
 	return nil
 }
 
+// UseShallowHeadClone configures remote HEAD clones to fetch only commitDepth
+// commits from the default branch.
+func (c *Client) UseShallowHeadClone() {
+	c.shallowHeadClone = true
+}
+
+func newCloneOptions(uri, commitSHA string, commitDepth int, shallowHeadClone bool) *git.CloneOptions {
+	cloneOptions := &git.CloneOptions{
+		URL:      uri,
+		Progress: os.Stderr,
+	}
+	if shallowHeadClone && commitSHA == clients.HeadSHA && commitDepth > 0 {
+		cloneOptions.Depth = commitDepth
+		cloneOptions.SingleBranch = true
+	}
+	return cloneOptions
+}
+
 func (c *Client) ListCommits() ([]clients.Commit, error) {
 	c.listCommits.Do(func() {
+		if c.nativeGit {
+			c.commits, c.errListCommits = c.listNativeGitCommits()
+			return
+		}
+
 		commitIter, err := c.gitRepo.Log(&git.LogOptions{
 			Order: git.LogOrderCommitterTime,
 		})
@@ -156,6 +201,10 @@ func (c *Client) ListCommits() ([]clients.Commit, error) {
 }
 
 func (c *Client) Search(request clients.SearchRequest) (clients.SearchResponse, error) {
+	if c.nativeGit {
+		return c.searchNativeGit(request)
+	}
+
 	// Pattern
 	if request.Query == "" {
 		return clients.SearchResponse{}, errEmptyQuery
@@ -204,6 +253,10 @@ func (c *Client) Search(request clients.SearchRequest) (clients.SearchResponse, 
 }
 
 func (c *Client) ListFiles(predicate func(string) (bool, error)) ([]string, error) {
+	if c.nativeGit {
+		return c.listNativeGitFiles(predicate)
+	}
+
 	ref, err := c.gitRepo.Head()
 	if err != nil {
 		return nil, fmt.Errorf("git.Head: %w", err)
@@ -267,6 +320,17 @@ func (c *Client) Close() error {
 }
 
 func (c *Client) GetBranch(branch string) (*clients.BranchRef, error) {
+	if c.nativeGit {
+		if _, err := c.runNativeGit("show-ref", "--verify", "--quiet", "refs/heads/"+branch); err != nil {
+			return nil, fmt.Errorf("git show-ref: %w", err)
+		}
+		f := false
+		return &clients.BranchRef{
+			Name:      &branch,
+			Protected: &f,
+		}, nil
+	}
+
 	// Get the branch reference
 	ref, err := c.gitRepo.Branch(branch)
 	if err != nil {
@@ -288,6 +352,18 @@ func (c *Client) GetBranch(branch string) (*clients.BranchRef, error) {
 }
 
 func (c *Client) GetCreatedAt() (time.Time, error) {
+	if c.nativeGit {
+		out, err := c.runNativeGit("log", "--max-count=1", "--format=%ct")
+		if err != nil {
+			return time.Time{}, err
+		}
+		unixTime, err := strconv.ParseInt(strings.TrimSpace(string(out)), 10, 64)
+		if err != nil {
+			return time.Time{}, fmt.Errorf("strconv.ParseInt: %w", err)
+		}
+		return time.Unix(unixTime, 0), nil
+	}
+
 	// Retrieve the first commit of the repository
 	commitIter, err := c.gitRepo.Log(&git.LogOptions{Order: git.LogOrderCommitterTime})
 	if err != nil {
@@ -314,6 +390,21 @@ func (c *Client) GetCreatedAt() (time.Time, error) {
 }
 
 func (c *Client) GetDefaultBranchName() (string, error) {
+	if c.nativeGit {
+		if c.nativeGitDefaultBranch != "" {
+			return c.nativeGitDefaultBranch, nil
+		}
+		out, err := c.runNativeGit("symbolic-ref", "--quiet", "--short", "HEAD")
+		if err != nil {
+			return "", fmt.Errorf("git symbolic-ref: %w", err)
+		}
+		branch := strings.TrimSpace(string(out))
+		if branch == "" {
+			return "", errDefaultBranch
+		}
+		return branch, nil
+	}
+
 	headRef, err := c.gitRepo.Head()
 	if err != nil {
 		return "", fmt.Errorf("git.Head: %w", err)
@@ -381,3 +472,266 @@ func (c *Client) SearchCommits(request clients.SearchCommitsOptions) ([]clients.
 func (c *Client) LocalPath() (string, error) {
 	return c.tempDir, nil
 }
+
+func (c *Client) initNativeGitExisting(commitSHA string) error {
+	format, err := c.nativeGitObjectFormat()
+	if err != nil {
+		return err
+	}
+	if format != "sha256" {
+		return fmt.Errorf("unsupported native git object format %q", format)
+	}
+	c.nativeGit = true
+	if branch, err := c.currentNativeGitBranch(); err == nil {
+		c.nativeGitDefaultBranch = branch
+	}
+	if commitSHA != clients.HeadSHA {
+		if _, err := c.runNativeGit("checkout", "--force", commitSHA); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c *Client) cloneNativeGit(uri, commitSHA string, commitDepth int) error {
+	if err := os.RemoveAll(c.tempDir); err != nil {
+		return fmt.Errorf("os.RemoveAll: %w", err)
+	}
+	if err := os.MkdirAll(c.tempDir, 0o700); err != nil {
+		return fmt.Errorf("os.MkdirAll: %w", err)
+	}
+
+	args := []string{"clone", "--no-tags"}
+	if c.shallowHeadClone && commitSHA == clients.HeadSHA && commitDepth > 0 {
+		args = append(args, "--depth", fmt.Sprint(commitDepth), "--single-branch")
+	}
+	args = append(args, uri, c.tempDir)
+	if _, err := runNativeGit("", args...); err != nil {
+		return err
+	}
+
+	format, err := c.nativeGitObjectFormat()
+	if err != nil {
+		return err
+	}
+	if format != "sha256" {
+		return fmt.Errorf("unsupported native git object format %q", format)
+	}
+
+	c.nativeGit = true
+	if branch, err := c.currentNativeGitBranch(); err == nil {
+		c.nativeGitDefaultBranch = branch
+	}
+	if commitSHA != clients.HeadSHA {
+		if _, err := c.runNativeGit("checkout", "--force", commitSHA); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c *Client) currentNativeGitBranch() (string, error) {
+	out, err := c.runNativeGit("symbolic-ref", "--quiet", "--short", "HEAD")
+	if err != nil {
+		return "", fmt.Errorf("git symbolic-ref: %w", err)
+	}
+	branch := strings.TrimSpace(string(out))
+	if branch == "" {
+		return "", errDefaultBranch
+	}
+	return branch, nil
+}
+
+func (c *Client) nativeGitObjectFormat() (string, error) {
+	out, err := c.runNativeGit("rev-parse", "--show-object-format")
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+func (c *Client) listNativeGitCommits() ([]clients.Commit, error) {
+	if c.commitDepth <= 0 {
+		return nil, nil
+	}
+
+	out, err := c.runNativeGit("log", "-n", fmt.Sprint(c.commitDepth), "--format=%H%x00%ct%x00%ae%x00%B%x1e")
+	if err != nil {
+		return nil, err
+	}
+
+	var commits []clients.Commit
+	for _, record := range bytes.Split(out, []byte{0x1e}) {
+		record = bytes.Trim(record, "\n")
+		if len(record) == 0 {
+			continue
+		}
+		parts := bytes.SplitN(record, []byte{0}, 4)
+		if len(parts) != 4 {
+			return nil, fmt.Errorf("git log: malformed commit record")
+		}
+		unixTime, err := strconv.ParseInt(string(parts[1]), 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("strconv.ParseInt: %w", err)
+		}
+		commits = append(commits, clients.Commit{
+			SHA:           string(parts[0]),
+			Message:       string(parts[3]),
+			CommittedDate: time.Unix(unixTime, 0),
+			Committer: clients.User{
+				Login: string(parts[2]),
+			},
+		})
+	}
+	return commits, nil
+}
+
+func (c *Client) listNativeGitFiles(predicate func(string) (bool, error)) ([]string, error) {
+	out, err := c.runNativeGit("ls-tree", "-r", "--name-only", "-z", "HEAD")
+	if err != nil {
+		return nil, err
+	}
+
+	var files []string
+	for _, rawPath := range bytes.Split(out, []byte{0}) {
+		if len(rawPath) == 0 {
+			continue
+		}
+		path := string(rawPath)
+		shouldInclude, err := predicate(path)
+		if err != nil {
+			return nil, fmt.Errorf("error applying predicate to file %s: %w", path, err)
+		}
+		if shouldInclude {
+			files = append(files, path)
+		}
+	}
+	return files, nil
+}
+
+func (c *Client) searchNativeGit(request clients.SearchRequest) (clients.SearchResponse, error) {
+	if request.Query == "" {
+		return clients.SearchResponse{}, errEmptyQuery
+	}
+	queryRegexp, err := regexp.Compile(request.Query)
+	if err != nil {
+		return clients.SearchResponse{}, fmt.Errorf("regexp.Compile: %w", err)
+	}
+
+	pathRegexp, err := searchPathRegexp(request)
+	if err != nil {
+		return clients.SearchResponse{}, err
+	}
+	files, err := c.listNativeGitFiles(func(path string) (bool, error) {
+		return pathRegexp == nil || pathRegexp.MatchString(path), nil
+	})
+	if err != nil {
+		return clients.SearchResponse{}, err
+	}
+
+	response := clients.SearchResponse{}
+	for _, file := range files {
+		matched, err := fileContainsRegexp(filepath.Join(c.tempDir, file), queryRegexp)
+		if err != nil {
+			return clients.SearchResponse{}, err
+		}
+		if matched {
+			response.Results = append(response.Results, clients.SearchResult{Path: file})
+		}
+	}
+	response.Hits = len(response.Results)
+	return response, nil
+}
+
+func fileContainsRegexp(path string, queryRegexp *regexp.Regexp) (bool, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return false, fmt.Errorf("os.Open: %w", err)
+	}
+	defer f.Close()
+
+	reader := bufio.NewReader(f)
+	for {
+		line, err := reader.ReadBytes('\n')
+		if queryRegexp.Match(line) {
+			return true, nil
+		}
+		if errors.Is(err, io.EOF) {
+			return false, nil
+		}
+		if err != nil {
+			return false, fmt.Errorf("bufio.Reader.ReadBytes: %w", err)
+		}
+	}
+}
+
+func searchPathRegexp(request clients.SearchRequest) (*regexp.Regexp, error) {
+	var pathExpr string
+	switch {
+	case request.Path != "" && request.Filename != "":
+		pathExpr = filepath.Join(fmt.Sprintf("^%s", request.Path),
+			fmt.Sprintf(".*%s$", request.Filename))
+	case request.Path != "":
+		pathExpr = fmt.Sprintf("^%s", request.Path)
+	case request.Filename != "":
+		pathExpr = filepath.Join(".*", fmt.Sprintf("%s$", request.Filename))
+	}
+	if pathExpr == "" {
+		return nil, nil
+	}
+	pathRegexp, err := regexp.Compile(pathExpr)
+	if err != nil {
+		return nil, fmt.Errorf("regexp.Compile: %w", err)
+	}
+	return pathRegexp, nil
+}
+
+func (c *Client) runNativeGit(args ...string) ([]byte, error) {
+	return runNativeGit(c.tempDir, args...)
+}
+
+func runNativeGit(dir string, args ...string) ([]byte, error) {
+	cmd := exec.Command("git", args...)
+	if dir != "" {
+		cmd.Dir = dir
+	}
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git %s: %w: %s",
+			strings.Join(redactGitArgs(args), " "), err, redactSensitiveGitText(strings.TrimSpace(stderr.String())))
+	}
+	return out, nil
+}
+
+func redactGitArgs(args []string) []string {
+	redacted := make([]string, len(args))
+	for i, arg := range args {
+		redacted[i] = redactGitArg(arg)
+	}
+	return redacted
+}
+
+func redactGitArg(arg string) string {
+	u, err := url.Parse(arg)
+	if err == nil && u.Scheme != "" && u.User != nil {
+		u.User = url.User("redacted")
+		return u.String()
+	}
+	return redactSensitiveGitText(arg)
+}
+
+func redactSensitiveGitText(text string) string {
+	return urlUserinfoPattern.ReplaceAllString(text, "$1redacted@")
+}
+
+func isSHA256ObjectFormatError(err error) bool {
+	msg := err.Error()
+	return strings.Contains(msg, "object-format=sha256") ||
+		(strings.Contains(msg, "no space after hash") && strings.Contains(msg, "sha256")) ||
+		(strings.Contains(msg, "extensions.objectFormat") && strings.Contains(msg, "sha256"))
+}
+
+var urlUserinfoPattern = regexp.MustCompile(`(?i)\b((?:https?|ssh)://)[^\s/@]+@`)

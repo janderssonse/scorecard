@@ -15,8 +15,11 @@
 package git
 
 import (
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -140,6 +143,54 @@ func TestListCommits(t *testing.T) {
 	}
 }
 
+func TestRemoteHeadCloneOptionsAreFullByDefault(t *testing.T) {
+	t.Parallel()
+
+	options := newCloneOptions("https://example.com/owner/repo.git", clients.HeadSHA, 30, false)
+	if options.Depth != 0 {
+		t.Fatalf("Depth = %d, want 0", options.Depth)
+	}
+	if options.SingleBranch {
+		t.Fatalf("SingleBranch = true, want false")
+	}
+}
+
+func TestRemoteHeadCloneOptionsCanBeShallowSingleBranch(t *testing.T) {
+	t.Parallel()
+
+	options := newCloneOptions("https://example.com/owner/repo.git", clients.HeadSHA, 30, true)
+	if options.Depth != 30 {
+		t.Fatalf("Depth = %d, want 30", options.Depth)
+	}
+	if !options.SingleBranch {
+		t.Fatalf("SingleBranch = false, want true")
+	}
+
+	options = newCloneOptions("https://example.com/owner/repo.git", "abc123", 30, true)
+	if options.Depth != 0 {
+		t.Fatalf("Depth = %d, want 0 for explicit commit", options.Depth)
+	}
+	if options.SingleBranch {
+		t.Fatalf("SingleBranch = true, want false for explicit commit")
+	}
+}
+
+func TestRunNativeGitRedactsURLUserinfo(t *testing.T) {
+	t.Parallel()
+
+	_, err := runNativeGit("", "not-a-git-command", "https://secret-token@example.com/owner/repo.git")
+	if err == nil {
+		t.Fatal("runNativeGit() error = nil, want error")
+	}
+	msg := err.Error()
+	if strings.Contains(msg, "secret-token") {
+		t.Fatalf("runNativeGit() error leaked credential: %q", msg)
+	}
+	if !strings.Contains(msg, "https://redacted@example.com/owner/repo.git") {
+		t.Fatalf("runNativeGit() error = %q, want redacted URL", msg)
+	}
+}
+
 func TestSearch(t *testing.T) {
 	t.Parallel()
 	testCases := []struct {
@@ -230,4 +281,139 @@ func TestSearch(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSHA256RepoUsesNativeGitFallback(t *testing.T) {
+	t.Parallel()
+	repoPath := createSHA256TestRepo(t)
+	commitSHA := strings.TrimSpace(string(runTestGitOutput(t, repoPath, "rev-parse", "HEAD")))
+
+	client := &Client{}
+	repo, err := localdir.MakeLocalDirRepo(repoPath)
+	if err != nil {
+		t.Fatalf("MakeLocalDirRepo(%s) failed: %v", repoPath, err)
+	}
+	if err := client.InitRepo(repo, clients.HeadSHA, 10); err != nil {
+		t.Fatalf("InitRepo(%s) failed: %v", repoPath, err)
+	}
+	if !client.nativeGit {
+		t.Fatalf("InitRepo() did not use native git fallback for SHA-256 repository")
+	}
+
+	files, err := client.ListFiles(func(path string) (bool, error) {
+		return strings.HasSuffix(path, ".txt") || path == "file", nil
+	})
+	if err != nil {
+		t.Fatalf("ListFiles() failed: %v", err)
+	}
+	wantFiles := []string{"file", "nested/test.txt"}
+	if diff := cmp.Diff(wantFiles, files); diff != "" {
+		t.Fatalf("ListFiles() diff (-want +got):\n%s", diff)
+	}
+
+	reader, err := client.GetFileReader("file")
+	if err != nil {
+		t.Fatalf("GetFileReader() failed: %v", err)
+	}
+	content, err := io.ReadAll(reader)
+	if closeErr := reader.Close(); closeErr != nil {
+		t.Fatalf("reader.Close() failed: %v", closeErr)
+	}
+	if err != nil {
+		t.Fatalf("io.ReadAll() failed: %v", err)
+	}
+	if string(content) != "Hello, World!" {
+		t.Fatalf("GetFileReader() = %q, want Hello, World!", content)
+	}
+
+	commits, err := client.ListCommits()
+	if err != nil {
+		t.Fatalf("ListCommits() failed: %v", err)
+	}
+	if len(commits) != 1 {
+		t.Fatalf("ListCommits() length = %d, want 1", len(commits))
+	}
+	if len(commits[0].SHA) != 64 {
+		t.Fatalf("ListCommits()[0].SHA length = %d, want 64", len(commits[0].SHA))
+	}
+	if !strings.Contains(commits[0].Message, "Initial commit") {
+		t.Fatalf("ListCommits()[0].Message = %q, want Initial commit", commits[0].Message)
+	}
+	if commits[0].Committer.Login != "author@example.com" {
+		t.Fatalf("ListCommits()[0].Committer.Login = %q, want author@example.com", commits[0].Committer.Login)
+	}
+
+	searchResponse, err := client.Search(clients.SearchRequest{Query: "Nested", Path: "nested"})
+	if err != nil {
+		t.Fatalf("Search() failed: %v", err)
+	}
+	wantSearch := clients.SearchResponse{
+		Results: []clients.SearchResult{{Path: "nested/test.txt"}},
+		Hits:    1,
+	}
+	if diff := cmp.Diff(wantSearch, searchResponse, cmpopts.IgnoreUnexported(clients.SearchResult{})); diff != "" {
+		t.Fatalf("Search() diff (-want +got):\n%s", diff)
+	}
+
+	branch, err := client.GetDefaultBranchName()
+	if err != nil {
+		t.Fatalf("GetDefaultBranchName() failed: %v", err)
+	}
+	if branch != "main" {
+		t.Fatalf("GetDefaultBranchName() = %q, want main", branch)
+	}
+
+	if err := client.InitRepo(repo, commitSHA, 10); err != nil {
+		t.Fatalf("InitRepo(%s, %s) failed: %v", repoPath, commitSHA, err)
+	}
+	branch, err = client.GetDefaultBranchName()
+	if err != nil {
+		t.Fatalf("GetDefaultBranchName() after explicit checkout failed: %v", err)
+	}
+	if branch != "main" {
+		t.Fatalf("GetDefaultBranchName() after explicit checkout = %q, want main", branch)
+	}
+}
+
+func createSHA256TestRepo(t *testing.T) string {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git binary not available")
+	}
+
+	dir := t.TempDir()
+	cmd := exec.Command("git", "init", "--object-format=sha256", "--initial-branch=main", dir)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Skipf("git does not support SHA-256 repositories: %v: %s", err, output)
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, "file"), []byte("Hello, World!"), 0o600); err != nil {
+		t.Fatalf("WriteFile() failed: %v", err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "nested"), 0o700); err != nil {
+		t.Fatalf("Mkdir() failed: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "nested", "test.txt"), []byte("Nested content"), 0o600); err != nil {
+		t.Fatalf("WriteFile() failed: %v", err)
+	}
+
+	runTestGit(t, dir, "add", ".")
+	runTestGit(t, dir, "-c", "user.name=Test Author", "-c", "user.email=author@example.com", "commit", "-m", "Initial commit")
+	return dir
+}
+
+func runTestGit(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	_ = runTestGitOutput(t, dir, args...)
+}
+
+func runTestGitOutput(t *testing.T, dir string, args ...string) []byte {
+	t.Helper()
+	cmdArgs := append([]string{"-C", dir}, args...)
+	cmd := exec.Command("git", cmdArgs...)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %s failed: %v: %s", strings.Join(cmdArgs, " "), err, output)
+	}
+	return output
 }

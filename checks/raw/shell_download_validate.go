@@ -57,7 +57,7 @@ var downloadUtils = []string{
 	"curl", "wget", "gsutil",
 }
 
-var gitCommitHashRegex = regexp.MustCompile(`^[a-fA-F0-9]{40}$`)
+var gitCommitHashRegex = regexp.MustCompile(`^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$`)
 
 func isBinaryName(expected, name string) bool {
 	return strings.EqualFold(path.Base(name), expected)
@@ -563,7 +563,7 @@ func isPinnedEditableSource(pkgSource string) bool {
 	}
 	// Is VCS install from Git and it's pinned
 	// https://pip.pypa.io/en/latest/topics/vcs-support/#vcs-support
-	regexGitSource := regexp.MustCompile(`^git(\+(https?|ssh|git))?\:\/\/.*(.git)?@[a-fA-F0-9]{40}(#egg=.*)?$`)
+	regexGitSource := regexp.MustCompile(`^git(\+(https?|ssh|git))?\:\/\/.*(.git)?@(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})(#egg=.*)?$`)
 	return regexGitSource.MatchString(pkgSource)
 	// Disclaimer: We are not handling if Subversion (svn),
 	// Mercurial (hg) or Bazaar (bzr) remote sources are pinned

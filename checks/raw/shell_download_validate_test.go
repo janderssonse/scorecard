@@ -464,6 +464,13 @@ func Test_isNpmUnpinnedDownload(t *testing.T) {
 			want: false,
 		},
 		{
+			name: "npm install with github: prefix and valid sha256 hash",
+			args: args{
+				cmd: []string{"npm", "install", "github:nodeca/js-yaml#fca13c48b17c27fdd2dc6956ba8aae51817597cb74728d295df66bc33d632daf"},
+			},
+			want: false,
+		},
+		{
 			name: "npm install with git: prefix and valid hash",
 			args: args{
 				cmd: []string{"npm", "install", "git:nodeca/js-yaml#2cef47bebf60da141b78b085f3dea3b5733dcc12"},
@@ -611,6 +618,18 @@ func Test_hasUnpinnedURLs(t *testing.T) {
 					"-0",
 					"-",
 					"https://raw.githubusercontent.com/dotnet/install-scripts/5b142a1e445a6f060d6430b661408989e9580b85/src/dotnet-install.sh",
+				},
+			},
+			expected: false,
+		},
+		{
+			name: "Pinned GitHub content URL with sha256",
+			args: args{
+				cmd: []string{
+					"wget",
+					"-0",
+					"-",
+					"https://raw.githubusercontent.com/dotnet/install-scripts/fca13c48b17c27fdd2dc6956ba8aae51817597cb74728d295df66bc33d632daf/src/dotnet-install.sh",
 				},
 			},
 			expected: false,
