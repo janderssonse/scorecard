@@ -59,7 +59,7 @@ Allowed by Scorecard:
 Risk: `High` (vulnerable to intentional malicious code injection)
 
 This check determines whether a project's default and release branches are
-protected with GitHub's [branch protection](https://docs.github.com/github/administering-a-repository/defining-the-mergeability-of-pull-requests/about-protected-branches) 
+protected with the hosting provider's branch protection settings, such as GitHub's [branch protection](https://docs.github.com/github/administering-a-repository/defining-the-mergeability-of-pull-requests/about-protected-branches)
 or [repository rules](https://docs.github.com/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) settings.
 Branch protection allows maintainers to define rules that enforce
 certain workflows for branches, such as requiring review or passing certain
@@ -127,8 +127,9 @@ Tier 5 Requirements (10/10 points):
   - For administrators: Dismiss stale reviews and approvals when new commits are pushed
   - For administrators: Include administrator for review
 
-GitLab Integration Status:
+GitLab and Forgejo Integration Status:
   - GitLab associates releases with commits and not with the branch. Releases are ignored in this portion of the scoring.
+  - Forgejo support requires Forgejo 15.0 or newer. Forgejo release branches are evaluated from release metadata when available; detailed branch-protection fields may require a maintainer or admin token.
  
 
 **Remediation steps**
@@ -140,17 +141,16 @@ GitLab Integration Status:
 Risk: `Low` (possible unknown vulnerabilities)
 
 This check tries to determine if the project runs tests before pull requests are
-merged. It is currently limited to repositories hosted on GitHub, and does not
-support other source hosting repositories (i.e., Forges). This check only 
-considers tests which run successfully.
+merged. This check only considers tests which run successfully.
 
 Running tests helps developers catch mistakes early on, which can reduce the
 number of vulnerabilities that find their way into a project.
 
-The check works by looking for a set of CI-system names in GitHub `CheckRuns`
+The check works by looking for a set of CI-system names in `CheckRuns`
 and `Statuses` among the recent commits (~30). A CI-system is considered
 well-known if its name contains any of the following: appveyor, buildkite,
-circleci, e2e, github-actions, jenkins, mergeable, test, travis-ci, woodpecker.
+circleci, e2e, forgejo-actions, github-actions, jenkins, mergeable, test,
+travis-ci, woodpecker.
 
 Note: A project that fulfills this criterion with other tools may still receive
 a low score on this test. There are many ways to implement CI testing, and it is
@@ -204,8 +204,8 @@ malicious code (either as a malicious contributor or as an attacker who has
 subverted a contributor's account), because a reviewer might detect the
 subversion.
 
-The check determines whether the most recent changes (over the last ~30 commits) have 
-an approval on GitHub/GitLab
+The check determines whether the most recent changes (over the last ~30 commits) have
+an approval on GitHub/GitLab/Forgejo
 or if the merger is different from the committer (implicit review). It also
 performs a similar check for reviews using
 [Prow](https://github.com/kubernetes/test-infra/tree/master/prow#readme) (labels
@@ -252,14 +252,15 @@ puppet](https://en.wikipedia.org/wiki/Sock_puppet_account)" account).
 Risk: `Low` (lower number of trusted code reviewers)
 
 This check tries to determine if the project has recent contributors from
-multiple organizations (e.g., companies). It is currently limited to
-repositories hosted on GitHub, and does not support other source hosting
-repositories (i.e., Forges).
+multiple organizations (e.g., companies). Forgejo support requires a token
+with access to contributor organization data; otherwise the check is
+reported as inconclusive.
 
-The check looks at the `Company` field on the GitHub user profile for authors of
-recent commits. To receive the highest score, the project must have had
-contributors from at least 3 different companies in the last 30 commits; each of
-those contributors must have had at least 5 commits in the last 30 commits.
+The check looks at available company or organization profile data for
+authors of recent commits. To receive the highest score, the project must
+have had contributors from at least 3 different companies or organizations;
+each of those contributors must have had at least 5 commits in the recent
+commit sample.
 
 Note: Some projects cannot meet this requirement, such as small projects with
 only one active participant, or projects with a narrow scope that cannot attract
@@ -276,7 +277,7 @@ participants.
 
 Risk: `Critical`  (vulnerable to repository compromise)
 
-This check determines whether the project's GitHub Action workflows has dangerous
+This check determines whether the project's GitHub-compatible Actions workflows have dangerous
 code patterns. Some examples of these patterns are untrusted code checkouts,
 logging github context and secrets, or use of potentially untrusted inputs in scripts.
 The following patterns are checked:
@@ -416,7 +417,7 @@ need maintenance unless an underlying implementation language definition
 changed. A lack of active maintenance should signal that potential users should
 investigate further to judge the situation.
 
-This check will only succeed if a GitHub project is >90 days old. Projects
+This check will only succeed if a supported hosted project is >90 days old. Projects
 that are younger than this are too new to assess whether they are maintained
 or not, and users should inspect the contents of those projects to ensure they
 are as expected.
@@ -430,8 +431,7 @@ are as expected.
 Risk: `Medium` (users possibly missing security updates)
 
 This check tries to determine if the project is published as a package. It is
-currently limited to repositories hosted on GitHub, and does not support other
-source hosting repositories (i.e., Forges).
+currently limited to GitHub-compatible packaging workflows.
 
 Packages give users of a project an easy way to download, install, update, and
 uninstall the software by a package manager. In particular, they make it easy
@@ -439,10 +439,12 @@ for users to receive security patches as updates.
 
 The check currently looks for
 [GitHub packaging workflows](https://docs.github.com/en/packages/learn-github-packages/publishing-a-package)
-and language-specific GitHub Actions that upload the package to a corresponding
+and language-specific GitHub-compatible Actions that upload the package to a corresponding
 hub, e.g., [Npm](https://www.npmjs.com/). We plan to add better support to query
 package manager hubs directly in the future, e.g., for
 [Npm](https://www.npmjs.com/), [PyPi](https://pypi.org/).
+Forgejo support is currently limited to GitHub-compatible packaging workflows
+in Forgejo Actions workflow files.
 
 You can create a package in several ways:
 
@@ -466,7 +468,7 @@ issue](https://github.com/ossf/scorecard/issues/new/choose).
 
 **Remediation steps**
 - Publish your project as a downloadable package, e.g., if hosted on GitHub, use [GitHub's mechanisms for publishing a package](https://docs.github.com/en/packages/learn-github-packages/publishing-a-package).
-- If hosted on GitHub, use a GitHub action to release your package to language-specific hubs.
+- If you use GitHub-compatible workflows, use an action to release your package to language-specific hubs.
 
 ## Pinned-Dependencies 
 
@@ -474,12 +476,11 @@ Risk: `Medium` (possible compromised dependencies)
 
 This check tries to determine if the project pins dependencies used during its build and release process.
 A "pinned dependency" is a dependency that is explicitly set to a specific hash instead of
-allowing a mutable version or range of versions. It
-is currently limited to repositories hosted on GitHub, and does not support
-other source hosting repositories (i.e., Forges).
+allowing a mutable version or range of versions.
 
-The check works by looking for unpinned dependencies in Dockerfiles, shell scripts, and GitHub workflows
-which are used during the build and release process of a project.
+The check works by looking for unpinned dependencies in Dockerfiles, shell scripts, and supported workflow files
+which are used during the build and release process of a project. For GitHub
+and Forgejo repositories, this includes GitHub-compatible workflow files.
 Special considerations for Go modules treat full semantic versions as pinned
 due to how the Go tool verifies downloaded content against the hashes when anyone first downloaded the module.
 
@@ -513,7 +514,7 @@ dependencies using the [GitHub dependency graph](https://docs.github.com/en/code
 - If your project is producing an application, declare all your dependencies with specific versions in your package format file (e.g. `package.json` for npm, `requirements.txt` for python, `packages.config` for nuget). For C/C++, check in the code from a trusted source and add a `README` on the specific version used (and the archive SHA hashes).
 - If your project is producing an application and the package manager supports lock files (e.g. `package-lock.json` for npm), make sure to check these in the source code as well. These files maintain signatures for the entire dependency tree and saves from future exploitation in case the package is compromised.
 - For Dockerfiles used in building and releasing your project, pin dependencies by hash. See [Dockerfile](https://github.com/ossf/scorecard/blob/main/cron/internal/worker/Dockerfile) for example. If you are using a manifest list to support builds across multiple architectures, you can pin to the manifest list hash instead of a single image hash. You can use a tool like [crane](https://github.com/google/go-containerregistry/blob/main/cmd/crane/README.md) to obtain the hash of the manifest list like in this [example](https://github.com/ossf/scorecard/issues/1773#issuecomment-1076699039).
-- For GitHub workflows used in building and releasing your project, pin dependencies by hash. See [main.yaml](https://github.com/ossf/scorecard/blob/f55b86d6627cc3717e3a0395e03305e81b9a09be/.github/workflows/main.yml#L27) for example. To determine the permissions needed for your workflows, you may use [StepSecurity's online tool](https://app.stepsecurity.io/secureworkflow/) by ticking the "Pin actions to a full length commit SHA". You may also tick the "Restrict permissions for GITHUB_TOKEN" to fix issues found by the Token-Permissions check.
+- For GitHub-compatible workflows used in building and releasing your project, pin dependencies by hash. See [main.yaml](https://github.com/ossf/scorecard/blob/f55b86d6627cc3717e3a0395e03305e81b9a09be/.github/workflows/main.yml#L27) for a GitHub example. For GitHub Actions, to determine the permissions needed for your workflows, you may use [StepSecurity's online tool](https://app.stepsecurity.io/secureworkflow/) by ticking the "Pin actions to a full length commit SHA". You may also tick the "Restrict permissions for GITHUB_TOKEN" to fix issues found by the Token-Permissions check.
 - To help update your dependencies after pinning them, use tools such as those listed for the dependency update tool check.
 
 ## SAST 
@@ -522,8 +523,8 @@ Risk: `Medium` (possible unknown bugs)
 
 This check tries to determine if the project uses Static Application Security
 Testing (SAST), also known as [static code analysis](https://owasp.org/www-community/controls/Static_Code_Analysis).
-It is currently limited to repositories hosted on GitHub, and does not support
-other source hosting repositories (i.e., Forges).
+It is currently limited to GitHub-compatible workflow files and a small set
+of supported SAST configuration files.
 
 SAST is testing run on source code before the application is run. Using SAST
 tools can prevent known classes of bugs from being inadvertently introduced in the
@@ -534,6 +535,11 @@ The checks currently looks for known GitHub apps such as
 [SonarCloud](https://sonarcloud.io/) in the recent (~30) merged PRs, or the use
 of "github/codeql-action" in a GitHub workflow. It also checks for the deprecated
 [LGTM](https://lgtm.com/) service until its forthcoming shutdown.
+Forgejo support currently relies on supported SAST configuration files,
+non-GitHub-specific workflow action detections, and simple command
+detections for tools such as OpenGrep and the CodeQL CLI. GitHub
+code-scanning app metadata and `github/codeql-action` workflow detection
+are GitHub-only.
 
 Note: A project that fulfills this criterion with other tools may still receive
 a low score on this test. There are many ways to implement SAST, and it is
@@ -543,10 +549,15 @@ is therefore not a definitive indication that the project is at risk.
 
 **Remediation steps**
 - Run CodeQL checks in your CI/CD by following the instructions [here](https://github.com/github/codeql-action#usage).
+- For Forgejo projects, use SAST tooling that runs in Forgejo Actions, such as OpenGrep with `opengrep scan` or `opengrep --config`, CodeQL CLI, or expose supported SAST configuration files.
 
 ## SBOM 
 
 Risk: `Medium` (possible inaccurate reporting of dependencies/vulnerabilities)
+
+This check is experimental and only runs when `SCORECARD_EXPERIMENTAL` is set.
+
+Forgejo support requires Forgejo 15.0 or newer.
 
 This check tries to determine if the project maintains a Software Bill of Materials (SBOM)
 either as a file in the source or a release artifact. 
@@ -572,7 +583,8 @@ An SBOM is published as a release artifact (5/10 points):
  
 
 **Remediation steps**
-- For Gitlab, see more information [here](https://docs.gitlab.com/ee/user/application_security/dependency_scanning/index.html#cyclonedx-software-bill-of-materials).
+- For GitLab, see more information [here](https://docs.gitlab.com/ee/user/application_security/dependency_scanning/index.html#cyclonedx-software-bill-of-materials).
+- For Forgejo projects, publish an SBOM as a source file or release asset. Forgejo release assets are checked on Forgejo 15.0 and newer.
 - For GitHub, see more information [here](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/about-supply-chain-security).
 - Alternatively, there are other tools available to generate [CycloneDX](https://cyclonedx.org/tool-center/) and [SPDX](https://spdx.dev/use/tools/) SBOMs.
 
@@ -615,26 +627,26 @@ Security Policy Specific Text (1/10 points):
 - Place a security policy file `SECURITY.md` in the root directory of your repository. This makes it easily discoverable by a vulnerability reporter.
 - The file should contain information on what constitutes a vulnerability and a way to report it securely (e.g. issue tracker with private issue support, encrypted email with a published public key). Follow the [coordinated vulnerability disclosure guidelines](https://github.com/ossf/oss-vulnerability-guide/blob/main/maintainer-guide.md) to respond to vulnerability disclosures.
 - For GitHub, see more information [here](https://docs.github.com/en/code-security/getting-started/adding-a-security-policy-to-your-repository).
+- For Forgejo projects, add `SECURITY.md` in the repository root or use a repository-local `.forgejo/security.*` file.
 
 ## Signed-Releases 
 
 Risk: `High` (possibility of installing malicious releases)
 
 This check tries to determine if the project cryptographically signs release
-artifacts. It is currently limited to repositories hosted on GitHub, and does
-not support other source hosting repositories (i.e., Forges).
+artifacts using release metadata exposed by supported source hosts.
 
 Signed releases attest to the provenance of the artifact.
 
 This check looks for the following filenames in the project's last five
-[release assets](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases):
+release assets:
 [*.minisig](https://github.com/jedisct1/minisign), *.asc (pgp),
 *.sig, *.sign, *.sigstore, *.sigstore.json, [*.intoto.jsonl](https://slsa.dev).
 
 If a signature is found in the assets for each release, a score of 8 is given.
 If a [SLSA provenance file](https://slsa.dev/spec/v0.1/index) is found in the assets for each release (*.intoto.jsonl), the maximum score of 10 is given.
 
-This check looks for the 30 most recent releases associated with an artifact. It ignores the source code-only releases that are created automatically by GitHub.
+This check looks for the 30 most recent releases associated with an artifact. It ignores source code-only releases created automatically by the source host.
 
 Note: The check does not verify the signatures.
  
@@ -656,8 +668,13 @@ principle of least privilege. This is important because attackers may use a
 compromised token with write access to, for example, push malicious code into the
 project.
 
-It is currently limited to repositories hosted on GitHub, and does not support
-other source hosting repositories (i.e., Forges).
+For GitHub workflows, this check reads GitHub Actions `permissions:`
+declarations. For Forgejo workflows, this check models Forgejo's documented
+automatic workflow token behavior: workflow steps receive `FORGEJO_TOKEN`
+and `GITHUB_TOKEN` aliases with write permission to the repository, while
+GitHub-style job-level `permissions` are ignored.
+Forgejo workflows are read from `.forgejo/workflows/*`, or from
+`.github/workflows/*` only when no `.forgejo/workflows/*` files are present.
 
 The highest score is awarded when the permissions definitions in each workflow's
 yaml file are set as read-only at the
@@ -684,12 +701,18 @@ but allows users to identify that the permissions are used.
 
 The check cannot detect if the "read-only" GitHub permission setting is
 enabled, as there is no API available.
+
+Forgejo currently does not document a repository-level equivalent for
+reducing the automatic workflow token to read-only. Forgejo projects should
+treat workflows as having repository write access unless they use a future
+documented Forgejo token-permission control.
  
 
 **Remediation steps**
-- Set top-level permissions as `read-all` or `contents: read` as described in GitHub's [documentation](https://docs.github.com/en/actions/reference/workflow-syntax-for-github-actions#permissions).
-- Set any required write permissions at the job-level. Only set the permissions required for that job; do not set `permissions: write-all` at the job level.
+- For GitHub Actions, set top-level permissions as `read-all` or `contents: read` as described in GitHub's [documentation](https://docs.github.com/en/actions/reference/workflow-syntax-for-github-actions#permissions).
+- For GitHub Actions, set any required write permissions at the job-level. Only set the permissions required for that job; do not set `permissions: write-all` at the job level.
 - To help determine the permissions needed for your workflows, you may use [StepSecurity's online tool](https://app.stepsecurity.io/secureworkflow/) by ticking the "Restrict permissions for GITHUB_TOKEN". You may also tick the "Pin actions to a full length commit SHA" to fix issues found by the Pinned-dependencies check.
+- For Forgejo Actions, avoid running untrusted code in workflows that can access the automatic repository write token, and prefer separate credentials with the narrowest Forgejo access token scopes when a job does not need repository write access.
 
 ## Vulnerabilities 
 
@@ -710,11 +733,13 @@ possible.
 
 Risk: `Critical` (service possibly accessible to third parties)
 
+This check is experimental and only runs when `SCORECARD_EXPERIMENTAL` is set.
+
 This check determines whether the webhook defined in the repository has a token configured to authenticate the origins of requests.
+Forgejo support requires Forgejo 15.0 or newer plus maintainer or admin API access to repository webhook metadata; unavailable or unauthorized webhook metadata is reported as inconclusive.
  
 
 **Remediation steps**
 - Check if the service your webhooks is configured with supports secrets.
 - If there is support for token authentication, set the secret in the webhook configuration. See [Setting up a webhook](https://docs.github.com/en/developers/webhooks-and-events/webhooks/creating-webhooks#setting-up-a-webhook).
 - If there is no support for token authentication, request the webhook service implement token authentication functionality by following [these directions](https://docs.github.com/en/developers/webhooks-and-events/webhooks/securing-your-webhooks).
-

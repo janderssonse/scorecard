@@ -33,6 +33,8 @@ remediation:
     - Add a section in your SECURITY.md indicating you have enabled private reporting, and tell them to follow the steps in https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing/privately-reporting-a-security-vulnerability to report vulnerabilities.
     - 'On GitLab:'
     - Provide a point of contact in your SECURITY.md.
+    - 'On Forgejo:'
+    - Provide a point of contact in SECURITY.md or in a repository-local .forgejo/security.* file.
     - 'Examples: https://github.com/ossf/scorecard/blob/main/SECURITY.md, https://github.com/slsa-framework/slsa-github-generator/blob/main/SECURITY.md, https://github.com/sigstore/.github/blob/main/SECURITY.md.'
   markdown:
     - 'On GitHub:'
@@ -40,6 +42,8 @@ remediation:
     - Add a section in your SECURITY.md indicating you have enabled private reporting, and tell them to [follow these steps](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing/privately-reporting-a-security-vulnerability to report vulnerabilities).
     - 'On GitLab:'
     - Provide a point of contact in your SECURITY.md.
+    - 'On Forgejo:'
+    - Provide a point of contact in SECURITY.md or in a repository-local .forgejo/security.* file.
     - 'Examples: [OpenSSF Scorecard](https://github.com/ossf/scorecard/blob/main/SECURITY.md), [SLSA builders](https://github.com/slsa-framework/slsa-github-generator/blob/main/SECURITY.md), [Sigstore](https://github.com/sigstore/.github/blob/main/SECURITY.md).'
 ecosystem:
   languages:
@@ -47,4 +51,5 @@ ecosystem:
   clients:
     - github
     - gitlab
+    - forgejo
     - localdir

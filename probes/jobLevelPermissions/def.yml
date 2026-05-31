@@ -14,7 +14,7 @@
 
 id: jobLevelPermissions
 lifecycle: experimental
-short: Checks that GitHub workflows do not have "write" permissions at the "job" level.
+short: Checks that workflows do not have "write" permissions at the "job" level.
 motivation: >
   In some circumstances, having "write" permissions at the "job" level may enable attackers to escalate privileges.
 implementation: >
@@ -26,12 +26,12 @@ remediation:
   onOutcome: False
   effort: Low
   text:
-    - Visit https://app.stepsecurity.io/secureworkflow/${{ metadata.repository.uri }}/${{ metadata.workflow }}/${{ metadata.repository.defaultBranch }}?enable=permissions
-    - Tick the 'Restrict permissions for GITHUB_TOKEN'
-    - Untick other options
+    - "For GitHub Actions, visit https://app.stepsecurity.io/secureworkflow/${{ metadata.repository.uri }}/${{ metadata.workflow }}/${{ metadata.repository.defaultBranch }}?enable=permissions"
+    - "For GitHub Actions, tick the 'Restrict permissions for GITHUB_TOKEN' and untick other options."
+    - "For Forgejo Actions, avoid running untrusted code in workflows that can access the automatic repository write token, and prefer narrower explicit credentials where possible."
     - "NOTE: If you want to resolve multiple issues at once, you can visit https://app.stepsecurity.io/securerepo instead."
   markdown:
-    - Visit [https://app.stepsecurity.io/secureworkflow](https://app.stepsecurity.io/secureworkflow/${{ metadata.repository.uri }}/${{ metadata.workflow }}/${{ metadata.repository.defaultBranch }}?enable=permissions).
-    - Tick the 'Restrict permissions for GITHUB_TOKEN'
-    - Untick other options
+    - "For GitHub Actions, visit [https://app.stepsecurity.io/secureworkflow](https://app.stepsecurity.io/secureworkflow/${{ metadata.repository.uri }}/${{ metadata.workflow }}/${{ metadata.repository.defaultBranch }}?enable=permissions)."
+    - "For GitHub Actions, tick the 'Restrict permissions for GITHUB_TOKEN' and untick other options."
+    - "For Forgejo Actions, avoid running untrusted code in workflows that can access the automatic repository write token, and prefer narrower explicit credentials where possible."
     - "NOTE: If you want to resolve multiple issues at once, you can visit [https://app.stepsecurity.io/securerepo](https://app.stepsecurity.io/securerepo) instead."

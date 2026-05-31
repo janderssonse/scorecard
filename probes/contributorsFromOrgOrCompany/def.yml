@@ -37,3 +37,4 @@ ecosystem:
   clients:
     - github
     - gitlab
+    - forgejo

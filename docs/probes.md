@@ -188,11 +188,11 @@ If the probe finds no binary files, it returns a single OutcomeFalse.
 
 **Lifecycle**: stable
 
-**Description**: Check whether the project has GitHub Actions workflows that enable script injection.
+**Description**: Check whether the project has GitHub-compatible Actions workflows that enable script injection.
 
 **Motivation**: Script injections allow attackers to use untrusted input to access privileged resources (code execution, secret exfiltration, etc.)
 
-**Implementation**: The probe analyzes the repository's workflows for known dangerous patterns.
+**Implementation**: The probe analyzes the repository's supported workflow files for known dangerous patterns.
 
 **Outcomes**: The probe returns one finding with OutcomeTrue for each dangerous script injection pattern detected. Each finding may include a suggested patch to fix the respective script injection.
 If no dangerous patterns are found, the probe returns one finding with OutcomeFalse.
@@ -202,11 +202,11 @@ If no dangerous patterns are found, the probe returns one finding with OutcomeFa
 
 **Lifecycle**: stable
 
-**Description**: Check whether the project has GitHub Actions workflows that does untrusted checkouts.
+**Description**: Check whether the project has GitHub-compatible Actions workflows that do untrusted checkouts.
 
-**Motivation**: GitHub workflows triggered with pull_request_target or workflow_run have write permission to the target repository and access to target repository secrets. Combined with a dangerous checkout of PR contents, attackers may be able to compromise the repository, for example, by using build scripts controlled by the PR author.
+**Motivation**: GitHub-compatible workflows triggered with pull_request_target or workflow_run may have write permission to the target repository and access to target repository secrets. Combined with a dangerous checkout of PR contents, attackers may be able to compromise the repository, for example, by using build scripts controlled by the PR author.
 
-**Implementation**: The probe iterates through the workflows looking for pull_request_target and workflow_run triggers which checkout references from a PR. This check does not detect whether untrusted code checkouts are used safely, for example, only on pull request that have been assigned a label.
+**Implementation**: The probe iterates through supported workflow files looking for pull_request_target and workflow_run triggers which checkout references from a PR. This check does not detect whether untrusted code checkouts are used safely, for example, only on pull request that have been assigned a label.
 
 **Outcomes**: The probe returns one finding with OutcomeTrue per untrusted checkout.
 The probe returns one finding with OutcomeFalse if no untrusted checkouts are detected.
@@ -245,11 +245,11 @@ If a license file is not found, the probe returns a single OutcomeFalse.
 
 **Lifecycle**: experimental
 
-**Description**: Checks that GitHub workflows have workflows with unknown permissions
+**Description**: Checks that workflow token permissions are known.
 
 **Motivation**: Unknown permissions may be a result of a bug or another error from fetching the permission levels.
 
-**Implementation**: The probe checks the permission levels of a projects workflows and collects the workflows that have unknown permissions.
+**Implementation**: The probe checks the permission levels of a project's workflows and collects the workflows that have unknown permissions.
 
 **Outcomes**: The probe returns 1 false outcome per workflow without unknown permission level(s).
 The probe returns 1 true outcome if the project has no workflows with unknown permission levels.
@@ -372,7 +372,7 @@ If collaborators, members or owners have NOT participated in issues in the last 
 
 **Lifecycle**: experimental
 
-**Description**: Checks that GitHub workflows do not have "write" permissions at the "job" level.
+**Description**: Checks that workflows do not have "write" permissions at the "job" level.
 
 **Motivation**: In some circumstances, having "write" permissions at the "job" level may enable attackers to escalate privileges.
 
@@ -404,7 +404,7 @@ If the project doesn't use automated packaging we can detect, the outcome is neg
 
 **Motivation**: Pinned dependencies ensure that checking and deployment are all done with the same software, reducing deployment risks, simplifying debugging, and enabling reproducibility. They can help mitigate compromised dependencies from undermining the security of the project (in the case where you've evaluated the pinned dependency, you are confident it's not compromised, and a later version is released that is compromised).
 
-**Implementation**: The probe works by looking for unpinned dependencies in Dockerfiles, shell scripts, and GitHub workflows which are used during the build and release process of a project. Special considerations for Go modules treat full semantic versions as pinned due to how the Go tool verifies downloaded content against the hashes when anyone first downloaded the module.
+**Implementation**: The probe works by looking for unpinned dependencies in Dockerfiles, shell scripts, and supported workflow files which are used during the build and release process of a project. For GitHub and Forgejo repositories, this includes GitHub-compatible workflow files. Special considerations for Go modules treat full semantic versions as pinned due to how the Go tool verifies downloaded content against the hashes when anyone first downloaded the module.
 
 **Outcomes**: For supported ecosystem, the probe returns OutcomeTrue per pinned dependency.
 For supported ecosystem, the probe returns OutcomeFalse per unpinned dependency.
@@ -415,11 +415,11 @@ If the project has no supported dependencies, the probe returns OutcomeNotApplic
 
 **Lifecycle**: stable
 
-**Description**: Check that the projects GitHub and GitLab releases are signed.
+**Description**: Check that the project's releases on supported source hosts are signed.
 
 **Motivation**: Signed releases allow consumers to verify their artifacts before consuming them.
 
-**Implementation**: The implementation checks whether a signature file is present in release assets. The probe checks the last 5 releases on GitHub and GitLab.
+**Implementation**: The implementation checks whether a signature file is present in release assets. The probe checks the last 5 releases on supported source hosts.
 
 **Outcomes**: For each of the last 5 releases, the probe returns OutcomeTrue, if the release has a signature file in the release assets.
 For each of the last 5 releases, the probe returns OutcomeFalse, if the release does not have a signature file in the release assets.
@@ -430,11 +430,11 @@ If the project has no releases, the probe returns OutcomeNotApplicable.
 
 **Lifecycle**: stable
 
-**Description**: Check that the projects releases on GitHub and GitLab have provenance.
+**Description**: Check that the project's releases on supported source hosts have provenance.
 
 **Motivation**: Provenance give users security-critical, verifiable information so that consumers can verify their artifacts before consuming them.
 
-**Implementation**: The probe checks whether any of the assets in any of the last five releases on GitHub or GitLab have a provenance file.
+**Implementation**: The probe checks whether any of the assets in any of the last five releases on supported source hosts have a provenance file.
 
 **Outcomes**: For each of the last 5 releases, the probe returns OutcomeTrue, if the release has a provenance file in the release assets.
 For each of the last 5 releases, the probe returns OutcomeFalse, if the release does not have a provenance file in the release assets.
@@ -449,7 +449,7 @@ If the project has no releases, the probe returns OutcomeNotApplicable.
 
 **Motivation**: Package provenance attestations provide a greater guarantee of authenticity and integrity than package signatures alone, since the attestation can be performed over a hash of both the package contents and metadata. Developers can attest to particular qualities of the build, such as the build environment, build steps or builder identity.
 
-**Implementation**: This probe checks how many packages published by the repository are associated with verified SLSA provenance attestations. It uses data from a ProjectPackageClient, which associates a GitHub/GitLab project with a package in a package manager. Using the data from the package manager (whom we rely on to verify the provenance attestation), this probe returns a finding for each release. For now, only NPM is supported.
+**Implementation**: This probe checks how many packages published by the repository are associated with verified SLSA provenance attestations. It uses data from a ProjectPackageClient, which associates a GitHub/GitLab project with a package in a package manager. Forgejo is not enabled for this probe until package-manager project mappings support Forgejo project URLs. Using the data from the package manager (whom we rely on to verify the provenance attestation), this probe returns a finding for each release. For now, only NPM is supported.
 
 **Outcomes**: For each release, the probe returns OutcomeTrue or OutcomeFalse, depending on if the package has a verified provenance attestation.
 If we didn't find a package or didn't find releases, return OutcomeNotAvailable.
@@ -541,7 +541,7 @@ If we didn't find a package or didn't find releases, return OutcomeNotAvailable.
 
 **Motivation**: SAST is testing run on source code before the application is run. Using SAST tools can prevent known classes of bugs from being inadvertently introduced in the codebase.
 
-**Implementation**: The implementation checks for evidence of various SAST tools. This includes configuration files, GitHub Action workflows, and GitHub PR check annotations.
+**Implementation**: The implementation checks for evidence of various SAST tools. This includes configuration files, supported workflow files, and pull request or check metadata.
 
 **Outcomes**: If the project uses a SAST tool we can detect, the probe returns one finding per tool with OutcomeTrue.
 If the project does not use a SAST tool, or uses a tool we dont currently detect, the probe returns one finding with OutcomeFalse.
@@ -555,7 +555,7 @@ If the project does not use a SAST tool, or uses a tool we dont currently detect
 
 **Motivation**: SAST is testing run on source code before the application is run. Using SAST tools can prevent known classes of bugs from being inadvertently introduced in the codebase.
 
-**Implementation**: The implementation iterates through the projects commits and checks whether any of the check runs for the commits associated merge request was any of the SAST tools that Scorecard supports.
+**Implementation**: The implementation iterates through the project's commits and checks whether any check runs for the commit's associated pull or merge request match a SAST tool that Scorecard supports.
 
 **Outcomes**: If the project had no commits merged, the probe returns a finding with OutcomeNotApplicable.
 If the project runs SAST tools successfully on every pull request before merging, the probe returns one finding with OutcomeTrue (1). In addition, the finding will include two values. 1) How many commits were tested by a SAST tool, and 2) How many commits in total were merged.

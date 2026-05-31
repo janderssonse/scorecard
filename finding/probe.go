@@ -61,6 +61,7 @@ type Remediation struct {
 var supportedClients = map[string]bool{
 	"github":   true,
 	"gitlab":   true,
+	"forgejo":  true,
 	"localdir": true,
 }
 

@@ -27,8 +27,17 @@ remediation:
   text:
     - Configure the project such that contributors must make PRs to change code.
     - For GitHub-hosted projects, see [the Pull Requests documentation](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/about-pull-requests).
-    - For Gitlab-hosted projects, see [the Merge Requests documentation](https://docs.gitlab.com/ee/user/project/merge_requests/).
+    - For GitLab-hosted projects, see [the Merge Requests documentation](https://docs.gitlab.com/ee/user/project/merge_requests/).
+    - For Forgejo-hosted projects, use pull requests with branch protection on Forgejo 15.0 or newer, https://forgejo.org/docs/latest/user/pull-requests-and-git-flow/
   markdown:
     - Configure the project such that contributors must make PRs to change code.
     - For GitHub-hosted projects, see [the Pull Requests documentation](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/about-pull-requests).
-    - For Gitlab-hosted projects, see [the Merge Requests documentation](https://docs.gitlab.com/ee/user/project/merge_requests/).
+    - For GitLab-hosted projects, see [the Merge Requests documentation](https://docs.gitlab.com/ee/user/project/merge_requests/).
+    - For Forgejo-hosted projects, use pull requests with branch protection on Forgejo 15.0 or newer; see the [Forgejo pull request documentation](https://forgejo.org/docs/latest/user/pull-requests-and-git-flow/).
+ecosystem:
+  languages:
+    - all
+  clients:
+    - github
+    - gitlab
+    - forgejo

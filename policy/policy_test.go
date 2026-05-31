@@ -306,7 +306,15 @@ func TestModeToProto(t *testing.T) {
 }
 
 func TestGetEnabled(t *testing.T) {
-	t.Parallel()
+	originalExperimental, hadExperimental := os.LookupEnv("SCORECARD_EXPERIMENTAL")
+	os.Unsetenv("SCORECARD_EXPERIMENTAL")
+	t.Cleanup(func() {
+		if hadExperimental {
+			os.Setenv("SCORECARD_EXPERIMENTAL", originalExperimental)
+			return
+		}
+		os.Unsetenv("SCORECARD_EXPERIMENTAL")
+	})
 
 	tests := []struct {
 		name                  string
@@ -374,11 +382,26 @@ func TestGetEnabled(t *testing.T) {
 			expectedEnabledChecks: 13, // Only checks with Azure DevOps in repos field
 			expectedError:         false,
 		},
+		{
+			name:                  "forgejo repo type enables conservative checks only",
+			argsChecks:            []string{"Binary-Artifacts", "Branch-Protection", "CI-Tests", "Code-Review", "Contributors", "Dangerous-Workflow", "Fuzzing", "Maintained", "Packaging", "SAST", "Security-Policy", "Signed-Releases"},
+			requiredRequestTypes:  []checker.RequestType{},
+			repoType:              clients.RepoTypeForgejo,
+			expectedEnabledChecks: 12,
+			expectedError:         false,
+		},
+		{
+			name:                  "default checks filtered by forgejo repo type",
+			argsChecks:            []string{},
+			requiredRequestTypes:  []checker.RequestType{},
+			repoType:              clients.RepoTypeForgejo,
+			expectedEnabledChecks: 18,
+			expectedError:         false,
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
 			var sp *ScorecardPolicy
 			if tt.policyFile != "" {
 				policyBytes, err := os.ReadFile(tt.policyFile)
@@ -403,5 +426,17 @@ func TestGetEnabled(t *testing.T) {
 				t.Errorf("Unexpected error: %v", err)
 			}
 		})
+	}
+}
+
+func TestGetEnabledForgejoExperimental(t *testing.T) {
+	t.Setenv("SCORECARD_EXPERIMENTAL", "true")
+
+	enabledChecks, err := GetEnabled(nil, []string{}, []checker.RequestType{}, clients.RepoTypeForgejo)
+	if err != nil {
+		t.Fatalf("GetEnabled() failed: %v", err)
+	}
+	if _, ok := enabledChecks["SBOM"]; !ok {
+		t.Fatalf("GetEnabled() did not enable SBOM for Forgejo with SCORECARD_EXPERIMENTAL")
 	}
 }

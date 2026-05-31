@@ -28,13 +28,16 @@ remediation:
     - Configure the project such that code owners must review PRs.
     - For GitHub-hosted projects, see [the About code owners documentation](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners).
     - For GitLab-hosted projects, see [the Code Owners documentation](https://docs.gitlab.com/ee/user/project/codeowners/).
+    - For Forgejo-hosted projects, use CODEOWNERS with branch protection on Forgejo 15.0 or newer, https://forgejo.org/docs/latest/user/pull-requests-and-git-flow/
   markdown:
     - Configure the project such that code owners must review PRs.
     - For GitHub-hosted projects, see [the About code owners documentation](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners).
     - For GitLab-hosted projects, see [the Code Owners documentation](https://docs.gitlab.com/ee/user/project/codeowners/).
+    - For Forgejo-hosted projects, use CODEOWNERS with branch protection on Forgejo 15.0 or newer; see the [Forgejo pull request documentation](https://forgejo.org/docs/latest/user/pull-requests-and-git-flow/).
 ecosystem:
   languages:
     - all
   clients:
     - github
     - gitlab
+    - forgejo
