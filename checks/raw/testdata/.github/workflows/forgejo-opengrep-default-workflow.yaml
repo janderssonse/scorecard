@@ -1,0 +1,11 @@
+name: OpenGrep Default Scan
+
+on:
+  pull_request:
+
+jobs:
+  opengrep:
+    runs-on: docker
+    steps:
+      - uses: actions/checkout@v4
+      - run: opengrep --config semgrep.yml .

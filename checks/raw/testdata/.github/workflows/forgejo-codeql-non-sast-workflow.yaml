@@ -1,0 +1,10 @@
+name: CodeQL Database Create
+
+on:
+  pull_request:
+
+jobs:
+  codeql:
+    runs-on: docker
+    steps:
+      - run: codeql database create codeql-db --language=go

@@ -1,0 +1,13 @@
+name: CodeQL CLI
+
+on:
+  pull_request:
+
+jobs:
+  codeql:
+    runs-on: docker
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          codeql database create codeql-db --language=go
+          codeql database analyze codeql-db --format=sarif-latest --output=codeql.sarif

@@ -57,11 +57,13 @@ func SAST(c *checker.CheckRequest) (checker.SASTData, error) {
 	}
 	data.Commits = commits
 
-	codeQLWorkflows, err := getSastUsesWorkflows(c, "^github/codeql-action/analyze$", checker.CodeQLWorkflow)
-	if err != nil {
-		return data, err
+	if c.Repo == nil || c.Repo.Type() != clients.RepoTypeForgejo {
+		codeQLWorkflows, err := getSastUsesWorkflows(c, "^github/codeql-action/analyze$", checker.CodeQLWorkflow)
+		if err != nil {
+			return data, err
+		}
+		data.Workflows = append(data.Workflows, codeQLWorkflows...)
 	}
-	data.Workflows = append(data.Workflows, codeQLWorkflows...)
 
 	sonarWorkflows, err := getSonarWorkflows(c)
 	if err != nil {
@@ -93,7 +95,33 @@ func SAST(c *checker.CheckRequest) (checker.SASTData, error) {
 	}
 	data.Workflows = append(data.Workflows, hadolintWorkflows...)
 
+	scanForgejoCommands, err := shouldScanForgejoCommandSAST(c)
+	if err != nil {
+		return data, err
+	}
+	if scanForgejoCommands {
+		commandWorkflows, err := getForgejoCommandSASTWorkflows(c)
+		if err != nil {
+			return data, err
+		}
+		data.Workflows = append(data.Workflows, commandWorkflows...)
+	}
+
 	return data, nil
+}
+
+func shouldScanForgejoCommandSAST(c *checker.CheckRequest) (bool, error) {
+	if c.Repo == nil {
+		return false, nil
+	}
+	switch c.Repo.Type() {
+	case clients.RepoTypeForgejo:
+		return true, nil
+	case clients.RepoTypeLocal:
+		return hasForgejoActionsWorkflowFiles(c.RepoClient)
+	default:
+		return false, nil
+	}
 }
 
 func sastToolInCheckRuns(c *checker.CheckRequest) ([]checker.SASTCommit, error) {
@@ -119,6 +147,9 @@ func sastToolInCheckRuns(c *checker.CheckRequest) ([]checker.SASTCommit, error) 
 		checked := false
 		crs, err := c.RepoClient.ListCheckRunsForRef(pr.HeadSHA)
 		if err != nil {
+			if errors.Is(err, clients.ErrUnsupportedFeature) {
+				continue
+			}
 			return sastCommits,
 				sce.WithMessage(sce.ErrScorecardInternal, fmt.Sprintf("Client.Checks.ListCheckRunsForRef: %v", err))
 		}
@@ -166,14 +197,20 @@ func getSastUsesWorkflows(
 ) ([]checker.SASTWorkflow, error) {
 	var workflowPaths []string
 	var sastWorkflows []checker.SASTWorkflow
-	err := fileparser.OnMatchingFileContentDo(c.RepoClient, fileparser.PathMatcher{
-		Pattern:       ".github/workflows/*",
-		CaseSensitive: false,
-	}, searchGitHubActionWorkflowUseRegex, &workflowPaths, usesRegex)
-	if err != nil {
-		return sastWorkflows, err
+	for _, matcher := range actionsWorkflowMatchers(c) {
+		err := fileparser.OnMatchingFileContentDo(c.RepoClient, matcher,
+			searchGitHubActionWorkflowUseRegex, &workflowPaths, usesRegex)
+		if err != nil {
+			return sastWorkflows, err
+		}
 	}
+	seenWorkflowPaths := map[string]bool{}
 	for _, path := range workflowPaths {
+		if seenWorkflowPaths[path] {
+			continue
+		}
+		seenWorkflowPaths[path] = true
+
 		sastWorkflow := checker.SASTWorkflow{
 			File: checker.File{
 				Path:   path,
@@ -186,6 +223,95 @@ func getSastUsesWorkflows(
 		sastWorkflows = append(sastWorkflows, sastWorkflow)
 	}
 	return sastWorkflows, nil
+}
+
+type commandSASTTool struct {
+	name    checker.SASTWorkflowType
+	pattern *regexp.Regexp
+}
+
+// Match a command boundary plus common CI decoration before the tool name: env,
+// KEY=value assignments, and path-qualified binaries.
+const shellCommandPrefixPattern = `(?m)(?:^|[;&|]\s*)\s*(?:env\s+)?` +
+	`(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S+)\s+)*(?:[\w./~+-]*/)?`
+
+// Forgejo does not expose GitHub code-scanning app metadata, so CLI tools are
+// detected only from explicit workflow run commands.
+var forgejoCommandSASTTools = []commandSASTTool{
+	{
+		name:    checker.CodeQLWorkflow,
+		pattern: regexp.MustCompile(shellCommandPrefixPattern + `codeql\s+database\s+analyze\b`),
+	},
+	{
+		name: checker.OpenGrepWorkflow,
+		// Opengrep's default command is scan, so `opengrep --config` and
+		// `opengrep -f` are scan invocations. Requiring scan/config avoids
+		// counting generic commands such as `opengrep --help`.
+		pattern: regexp.MustCompile(shellCommandPrefixPattern +
+			`opengrep\s+(?:scan\b|(?:[^;&|\n]*\s)?(?:--config(?:=|\s)|-f(?:=|\s)))`),
+	},
+}
+
+func getForgejoCommandSASTWorkflows(c *checker.CheckRequest) ([]checker.SASTWorkflow, error) {
+	var workflows []checker.SASTWorkflow
+	for _, matcher := range forgejoActionsWorkflowMatchers {
+		err := fileparser.OnMatchingFileContentDo(c.RepoClient, matcher, searchForgejoSASTCommands, &workflows)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return workflows, nil
+}
+
+var searchForgejoSASTCommands fileparser.DoWhileTrueOnFileContent = func(path string,
+	content []byte,
+	args ...interface{},
+) (bool, error) {
+	if !fileparser.IsForgejoWorkflowFile(path) {
+		return true, nil
+	}
+
+	if len(args) != 1 {
+		return false, fmt.Errorf(
+			"searchForgejoSASTCommands requires exactly 1 argument: %w", errInvalid)
+	}
+
+	workflows, ok := args[0].(*[]checker.SASTWorkflow)
+	if !ok {
+		return false, fmt.Errorf(
+			"searchForgejoSASTCommands expects arg[0] of type *[]checker.SASTWorkflow: %w", errInvalid)
+	}
+
+	workflow, errs := actionlint.Parse(content)
+	if len(errs) > 0 && workflow == nil {
+		return false, fileparser.FormatActionlintError(errs)
+	}
+
+	seenTools := map[checker.SASTWorkflowType]bool{}
+	for _, job := range workflow.Jobs {
+		for _, step := range job.Steps {
+			execRun, ok := step.Exec.(*actionlint.ExecRun)
+			if !ok || execRun == nil || execRun.Run == nil {
+				continue
+			}
+			run := execRun.Run.Value
+			for _, tool := range forgejoCommandSASTTools {
+				if seenTools[tool.name] || !tool.pattern.MatchString(run) {
+					continue
+				}
+				seenTools[tool.name] = true
+				*workflows = append(*workflows, checker.SASTWorkflow{
+					Type: tool.name,
+					File: checker.File{
+						Path:   path,
+						Offset: checker.OffsetDefault,
+						Type:   finding.FileTypeSource,
+					},
+				})
+			}
+		}
+	}
+	return true, nil
 }
 
 var searchGitHubActionWorkflowUseRegex fileparser.DoWhileTrueOnFileContent = func(path string,

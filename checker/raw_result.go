@@ -288,6 +288,8 @@ const (
 	QodanaWorkflow SASTWorkflowType = "Qodana"
 	// HadolintWorkflow represents a workflow that runs Hadolint.
 	HadolintWorkflow SASTWorkflowType = "Hadolint"
+	// OpenGrepWorkflow represents a workflow that runs OpenGrep.
+	OpenGrepWorkflow SASTWorkflowType = "OpenGrep"
 )
 
 // SASTWorkflow represents a SAST workflow.

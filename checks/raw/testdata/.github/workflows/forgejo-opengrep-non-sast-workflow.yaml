@@ -1,0 +1,12 @@
+name: OpenGrep Helper
+
+on:
+  pull_request:
+
+jobs:
+  opengrep:
+    runs-on: docker
+    steps:
+      - run: opengrep --help
+      - run: opengrep --version
+      - run: echo "opengrep scan --config auto ."

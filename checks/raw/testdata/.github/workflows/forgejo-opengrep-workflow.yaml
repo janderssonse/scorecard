@@ -1,0 +1,11 @@
+name: OpenGrep
+
+on:
+  pull_request:
+
+jobs:
+  opengrep:
+    runs-on: docker
+    steps:
+      - uses: actions/checkout@v4
+      - run: PYTHONIOENCODING=utf-8 opengrep scan --sarif -f rules.yml .

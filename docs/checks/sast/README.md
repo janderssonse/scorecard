@@ -1,6 +1,8 @@
 # Supported Tools
 * [CodeQL](https://docs.github.com/code-security/code-scanning/enabling-code-scanning/configuring-default-setup-for-code-scanning)
-  * Detection is based on GitHub workflows using `github/codeql-action/analyze`, or GitHub Action checks run against PRs.
+  * Detection is based on GitHub workflows using `github/codeql-action/analyze`, GitHub Action checks run against PRs, or Forgejo workflows running `codeql database analyze`.
+* [OpenGrep](https://opengrep.dev/)
+  * Detection is based on Forgejo workflows running `opengrep scan`, or OpenGrep's default scan command with `--config` or `-f`.
 * [Qodana](https://github.com/JetBrains/qodana-action)
   * Detection based on GitHub workflows using `JetBrains/qodana-action`.
 * [Snyk](https://github.com/snyk/actions)

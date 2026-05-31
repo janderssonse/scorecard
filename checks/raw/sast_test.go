@@ -17,6 +17,7 @@ package raw
 import (
 	"io"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -37,6 +38,7 @@ func TestSAST(t *testing.T) {
 	tests := []struct {
 		name      string
 		files     []string
+		repoType  clients.RepoType
 		commits   []clients.Commit
 		checkRuns []clients.CheckRun
 		expected  checker.SASTData
@@ -129,6 +131,141 @@ func TestSAST(t *testing.T) {
 					},
 				},
 			},
+		},
+		{
+			name:     "Forgejo workflow using GitHub CodeQL action is not counted",
+			files:    []string{".forgejo/workflows/airflows-codeql.yaml"},
+			repoType: clients.RepoTypeForgejo,
+			commits: []clients.Commit{
+				{
+					AssociatedMergeRequest: clients.PullRequest{
+						Number: 1,
+					},
+				},
+			},
+			expected: checker.SASTData{},
+		},
+		{
+			name:     "Forgejo OpenGrep scan workflow - Has OpenGrep",
+			files:    []string{".forgejo/workflows/forgejo-opengrep-workflow.yaml"},
+			repoType: clients.RepoTypeForgejo,
+			commits: []clients.Commit{
+				{
+					AssociatedMergeRequest: clients.PullRequest{
+						Number: 1,
+					},
+				},
+			},
+			expected: checker.SASTData{
+				Workflows: []checker.SASTWorkflow{
+					{
+						Type: checker.OpenGrepWorkflow,
+						File: checker.File{
+							Path:   ".forgejo/workflows/forgejo-opengrep-workflow.yaml",
+							Offset: checker.OffsetDefault,
+							Type:   finding.FileTypeSource,
+						},
+					},
+				},
+			},
+		},
+		{
+			name:     "Local Forgejo checkout with OpenGrep workflow - Has OpenGrep",
+			files:    []string{".forgejo/workflows/forgejo-opengrep-workflow.yaml"},
+			repoType: clients.RepoTypeLocal,
+			commits: []clients.Commit{
+				{
+					AssociatedMergeRequest: clients.PullRequest{
+						Number: 1,
+					},
+				},
+			},
+			expected: checker.SASTData{
+				Workflows: []checker.SASTWorkflow{
+					{
+						Type: checker.OpenGrepWorkflow,
+						File: checker.File{
+							Path:   ".forgejo/workflows/forgejo-opengrep-workflow.yaml",
+							Offset: checker.OffsetDefault,
+							Type:   finding.FileTypeSource,
+						},
+					},
+				},
+			},
+		},
+		{
+			name:     "Forgejo OpenGrep default scan workflow - Has OpenGrep",
+			files:    []string{".forgejo/workflows/forgejo-opengrep-default-workflow.yaml"},
+			repoType: clients.RepoTypeForgejo,
+			commits: []clients.Commit{
+				{
+					AssociatedMergeRequest: clients.PullRequest{
+						Number: 1,
+					},
+				},
+			},
+			expected: checker.SASTData{
+				Workflows: []checker.SASTWorkflow{
+					{
+						Type: checker.OpenGrepWorkflow,
+						File: checker.File{
+							Path:   ".forgejo/workflows/forgejo-opengrep-default-workflow.yaml",
+							Offset: checker.OffsetDefault,
+							Type:   finding.FileTypeSource,
+						},
+					},
+				},
+			},
+		},
+		{
+			name:     "Forgejo OpenGrep helper commands are not counted",
+			files:    []string{".forgejo/workflows/forgejo-opengrep-non-sast-workflow.yaml"},
+			repoType: clients.RepoTypeForgejo,
+			commits: []clients.Commit{
+				{
+					AssociatedMergeRequest: clients.PullRequest{
+						Number: 1,
+					},
+				},
+			},
+			expected: checker.SASTData{},
+		},
+		{
+			name:     "Forgejo CodeQL CLI workflow - Has CodeQL",
+			files:    []string{".forgejo/workflows/forgejo-codeql-cli-workflow.yaml"},
+			repoType: clients.RepoTypeForgejo,
+			commits: []clients.Commit{
+				{
+					AssociatedMergeRequest: clients.PullRequest{
+						Number: 1,
+					},
+				},
+			},
+			expected: checker.SASTData{
+				Workflows: []checker.SASTWorkflow{
+					{
+						Type: checker.CodeQLWorkflow,
+						File: checker.File{
+							Path:   ".forgejo/workflows/forgejo-codeql-cli-workflow.yaml",
+							Offset: checker.OffsetDefault,
+							Type:   finding.FileTypeSource,
+						},
+					},
+				},
+			},
+		},
+		{
+			name:     "Forgejo CodeQL database create is not counted",
+			files:    []string{".forgejo/workflows/forgejo-codeql-non-sast-workflow.yaml"},
+			repoType: clients.RepoTypeForgejo,
+			commits: []clients.Commit{
+				{
+					AssociatedMergeRequest: clients.PullRequest{
+						Number: 1,
+					},
+				},
+			},
+			expected: checker.SASTData{},
 		},
 		{
 			name:  "Airflows CodeQL workflow - Has CodeQL with MergedAt",
@@ -278,17 +415,35 @@ func TestSAST(t *testing.T) {
 
 			ctrl := gomock.NewController(t)
 			mockRepoClient := mockrepo.NewMockRepoClient(ctrl)
-			mockRepoClient.EXPECT().ListFiles(gomock.Any()).Return(tt.files, nil).AnyTimes()
+			mockRepoClient.EXPECT().ListFiles(gomock.Any()).DoAndReturn(func(predicate func(string) (bool, error)) ([]string, error) {
+				var files []string
+				for _, file := range tt.files {
+					ok, err := predicate(file)
+					if err != nil {
+						return nil, err
+					}
+					if ok {
+						files = append(files, file)
+					}
+				}
+				return files, nil
+			}).AnyTimes()
 			mockRepoClient.EXPECT().ListCommits().DoAndReturn(func() ([]clients.Commit, error) {
 				return tt.commits, nil
 			})
 			mockRepoClient.EXPECT().ListCheckRunsForRef("").Return(tt.checkRuns, nil).AnyTimes()
 			mockRepoClient.EXPECT().GetFileReader(gomock.Any()).DoAndReturn(func(file string) (io.ReadCloser, error) {
+				file = strings.Replace(file, ".forgejo/workflows/", ".github/workflows/", 1)
 				return os.Open("./testdata/" + file)
 			}).AnyTimes()
 			req := checker.CheckRequest{
 				RepoClient: mockRepoClient,
 				Dlogger:    nil,
+			}
+			if tt.repoType != "" {
+				mockRepo := mockrepo.NewMockRepo(ctrl)
+				mockRepo.EXPECT().Type().Return(tt.repoType).AnyTimes()
+				req.Repo = mockRepo
 			}
 			sastWorkflowsGot, err := SAST(&req)
 			if err != nil {
