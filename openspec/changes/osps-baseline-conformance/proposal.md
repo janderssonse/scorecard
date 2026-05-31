@@ -73,7 +73,7 @@ The conformance layer is a natural extension of Scorecard's probe-based architec
 ### What Scorecard brings that others don't
 
 - **Deep automated analysis.** 50+ probes with structured results provide granular evidence that the Privateer GitHub plugin's shallower checks cannot match (e.g., per-workflow token permission analysis, detailed branch protection rule inspection, CI/CD injection pattern detection).
-- **Multi-platform support.** GitHub, GitLab, Azure DevOps, and local directory scanning.
+- **Multi-platform support.** GitHub, GitLab, Forgejo 15.0+, Azure DevOps, and local directory scanning.
 - **Massive install base.** Scorecard Action, public API, and cron-based scanning infrastructure.
 - **Existing policy machinery.** The `policy/` package and structured results were designed for exactly this kind of downstream consumption.
 

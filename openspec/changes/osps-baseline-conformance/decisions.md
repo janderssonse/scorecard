@@ -811,7 +811,7 @@ This is the central decision. Eddie proposes consolidating Scorecard checks/prob
 - Scorecard executes the plugin under the covers
 - Bidirectional: Privateer users can also run Scorecard checks e.g., LFX Insights
 - Gemara integration comes for free via the plugin
-- Risk: Scorecard releases are coupled to plugin's release cadence; CODEOWNERS in the second repo must be meticulously managed to avoid surprises; multi-platform support (GitLab, Azure DevOps, local) will require maintenance of independent plugins with isolated data collection for each platform
+- Risk: Scorecard releases are coupled to plugin's release cadence; CODEOWNERS in the second repo must be meticulously managed to avoid surprises; multi-platform support (GitLab, Forgejo 15.0+, Azure DevOps, local) will require maintenance of independent plugins with isolated data collection for each platform
 
 **Option C: Hybrid**
 - Scorecard maintains its own probe execution (its core competency)
