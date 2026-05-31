@@ -14,6 +14,7 @@
 package raw
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/ossf/scorecard/v5/checker"
@@ -34,6 +35,7 @@ func CITests(c clients.RepoClient) (checker.CITestData, error) {
 	runs := make(map[string][]clients.CheckRun)
 	commitStatuses := make(map[string][]clients.Status)
 	prNos := make(map[string]int)
+	unsupportedEvidence := false
 
 	for i := range commits {
 		pr := &commits[i].AssociatedMergeRequest
@@ -49,24 +51,38 @@ func CITests(c clients.RepoClient) (checker.CITestData, error) {
 		if len(runs[pr.HeadSHA]) == 0 {
 			crs, err := c.ListCheckRunsForRef(pr.HeadSHA)
 			if err != nil {
-				return checker.CITestData{}, sce.WithMessage(
-					sce.ErrScorecardInternal,
-					fmt.Sprintf("Client.Repositories.ListCheckRunsForRef: %v", err),
-				)
+				if errors.Is(err, clients.ErrUnsupportedFeature) {
+					unsupportedEvidence = true
+				} else {
+					return checker.CITestData{}, sce.WithMessage(
+						sce.ErrScorecardInternal,
+						fmt.Sprintf("Client.Repositories.ListCheckRunsForRef: %v", err),
+					)
+				}
+			} else {
+				runs[pr.HeadSHA] = crs
 			}
-
-			runs[pr.HeadSHA] = crs
 		}
 
 		statuses, err := c.ListStatuses(pr.HeadSHA)
 		if err != nil {
-			return checker.CITestData{}, sce.WithMessage(
-				sce.ErrScorecardInternal,
-				fmt.Sprintf("Client.Repositories.ListStatuses: %v", err),
-			)
+			if errors.Is(err, clients.ErrUnsupportedFeature) {
+				unsupportedEvidence = true
+			} else {
+				return checker.CITestData{}, sce.WithMessage(
+					sce.ErrScorecardInternal,
+					fmt.Sprintf("Client.Repositories.ListStatuses: %v", err),
+				)
+			}
+		} else {
+			if _, ok := runs[pr.HeadSHA]; !ok {
+				runs[pr.HeadSHA] = nil
+			}
+			commitStatuses[pr.HeadSHA] = append(commitStatuses[pr.HeadSHA], statuses...)
 		}
-
-		commitStatuses[pr.HeadSHA] = append(commitStatuses[pr.HeadSHA], statuses...)
+	}
+	if unsupportedEvidence && len(runs) == 0 && len(commitStatuses) == 0 && len(prNos) > 0 {
+		return checker.CITestData{}, fmt.Errorf("CI evidence unavailable: %w", clients.ErrUnsupportedFeature)
 	}
 
 	// Collate
