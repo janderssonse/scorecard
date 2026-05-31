@@ -24,6 +24,8 @@ const (
 	RepoTypeGitLab RepoType = "GitLab"
 	// RepoTypeAzureDevOps represents an Azure DevOps-hosted repository.
 	RepoTypeAzureDevOps RepoType = "Azure DevOps"
+	// RepoTypeForgejo represents a Forgejo-hosted repository.
+	RepoTypeForgejo RepoType = "Forgejo"
 	// RepoTypeLocal represents a local directory.
 	RepoTypeLocal RepoType = "local"
 )
