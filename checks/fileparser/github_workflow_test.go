@@ -171,6 +171,13 @@ func TestIsWorkflowFile(t *testing.T) {
 			want: true,
 		},
 		{
+			name: "forgejo yaml",
+			args: args{
+				pathfn: "./testdata/.forgejo/workflows/forgejo-workflow.yaml",
+			},
+			want: false,
+		},
+		{
 			name: "json",
 			args: args{
 				pathfn: "./testdata/.github/workflows/github-workflow-shells-all-windows.json",
@@ -208,6 +215,48 @@ func TestIsWorkflowFile(t *testing.T) {
 				t.Errorf("IsWorkflowFile() = %v, want %v for tests %v", got, tt.want, tt.name)
 			}
 		})
+	}
+}
+
+func TestIsGitHubCompatibleWorkflowFile(t *testing.T) {
+	t.Parallel()
+
+	if !IsGitHubCompatibleWorkflowFile(".github/workflows/test.yml") {
+		t.Fatalf("IsGitHubCompatibleWorkflowFile(.github/workflows/test.yml) = false, want true")
+	}
+	if !IsGitHubCompatibleWorkflowFile(".forgejo/workflows/test.yml") {
+		t.Fatalf("IsGitHubCompatibleWorkflowFile(.forgejo/workflows/test.yml) = false, want true")
+	}
+	if IsGitHubCompatibleWorkflowFile(".github/workflows/test.json") {
+		t.Fatalf("IsGitHubCompatibleWorkflowFile(.github/workflows/test.json) = true, want false")
+	}
+}
+
+func TestWorkflowFileCallbacks(t *testing.T) {
+	t.Parallel()
+
+	githubWorkflow, err := IsGithubWorkflowFileCb(".github/workflows/test.yml")
+	if err != nil {
+		t.Fatalf("IsGithubWorkflowFileCb() failed: %v", err)
+	}
+	if !githubWorkflow {
+		t.Fatalf("IsGithubWorkflowFileCb(.github/workflows/test.yml) = false, want true")
+	}
+
+	githubOnForgejoDir, err := IsGithubWorkflowFileCb(".forgejo/workflows/test.yml")
+	if err != nil {
+		t.Fatalf("IsGithubWorkflowFileCb() failed: %v", err)
+	}
+	if githubOnForgejoDir {
+		t.Fatalf("IsGithubWorkflowFileCb(.forgejo/workflows/test.yml) = true, want false")
+	}
+
+	forgejoWorkflow, err := IsForgejoWorkflowFileCb(".forgejo/workflows/test.yml")
+	if err != nil {
+		t.Fatalf("IsForgejoWorkflowFileCb() failed: %v", err)
+	}
+	if !forgejoWorkflow {
+		t.Fatalf("IsForgejoWorkflowFileCb(.forgejo/workflows/test.yml) = false, want true")
 	}
 }
 

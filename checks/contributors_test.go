@@ -153,6 +153,14 @@ func TestContributors(t *testing.T) {
 				Score: -1,
 			},
 		},
+		{
+			err:     clients.ErrUnsupportedFeature,
+			name:    "Unsupported contributors API",
+			contrib: []clients.User{},
+			expected: checker.CheckResult{
+				Score: -1,
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -174,6 +182,15 @@ func TestContributors(t *testing.T) {
 			res := Contributors(&req)
 
 			if tt.err != nil {
+				if errors.Is(tt.err, clients.ErrUnsupportedFeature) {
+					if res.Error != nil {
+						t.Errorf("Expected inconclusive result, got error %v", res.Error)
+					}
+					if res.Score != tt.expected.Score {
+						t.Errorf("Expected score %d, got %d", tt.expected.Score, res.Score)
+					}
+					return
+				}
 				if res.Error == nil {
 					t.Errorf("Expected error %v, got nil", tt.err)
 				}

@@ -49,6 +49,11 @@ func Test_isSecurityPolicyFilename(t *testing.T) {
 			filename: "doc/security.rst",
 			expected: true,
 		},
+		{
+			name:     ".forgejo/security.md",
+			filename: ".forgejo/security.md",
+			expected: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -83,6 +88,13 @@ func TestSecurityPolicy(t *testing.T) {
 			name: ".github/security.md",
 			files: []string{
 				".github/security.md",
+			},
+			path: "",
+		},
+		{
+			name: ".forgejo/security.md",
+			files: []string{
+				".forgejo/security.md",
 			},
 			path: "",
 		},

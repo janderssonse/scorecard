@@ -31,7 +31,7 @@ import (
 // Packaging checks for packages.
 func Packaging(c *checker.CheckRequest) (checker.PackagingData, error) {
 	var data checker.PackagingData
-	matchedFiles, err := c.RepoClient.ListFiles(fileparser.IsGithubWorkflowFileCb)
+	matchedFiles, err := c.RepoClient.ListFiles(packagingWorkflowFileCb(c))
 	if err != nil {
 		return data, fmt.Errorf("%w", err)
 	}
@@ -76,8 +76,10 @@ func Packaging(c *checker.CheckRequest) (checker.PackagingData, error) {
 		runs, err := c.RepoClient.ListSuccessfulWorkflowRuns(filepath.Base(fp))
 		if err != nil {
 			// assume the workflow will have run for localdir client
-			if errors.Is(err, clients.ErrUnsupportedFeature) {
+			if errors.Is(err, clients.ErrUnsupportedFeature) && c.Repo != nil && c.Repo.Type() == clients.RepoTypeLocal {
 				runs = append(runs, clients.WorkflowRun{})
+			} else if errors.Is(err, clients.ErrUnsupportedFeature) {
+				continue
 			} else {
 				return data, fmt.Errorf("Client.Actions.ListWorkflowRunsByFileName: %w", err)
 			}
@@ -126,6 +128,13 @@ func Packaging(c *checker.CheckRequest) (checker.PackagingData, error) {
 
 	// Return raw results.
 	return data, nil
+}
+
+func packagingWorkflowFileCb(c *checker.CheckRequest) func(string) (bool, error) {
+	if c.Repo != nil && c.Repo.Type() == clients.RepoTypeForgejo {
+		return fileparser.IsForgejoWorkflowFileCb
+	}
+	return fileparser.IsGithubWorkflowFileCb
 }
 
 func StringPointer(s string) *string {

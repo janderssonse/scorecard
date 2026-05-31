@@ -116,7 +116,7 @@ func Run(raw *checker.RawResults) ([]finding.Finding, string, error) {
 
 	if len(findings) == 0 {
 		f, err := finding.NewWith(fs, Probe,
-			"no GitHub/GitLab releases found",
+			"no supported source-host releases found",
 			nil,
 			finding.OutcomeNotApplicable)
 		if err != nil {

@@ -19,6 +19,7 @@ import (
 	"github.com/ossf/scorecard/v5/checks/evaluation"
 	"github.com/ossf/scorecard/v5/checks/raw/github"
 	"github.com/ossf/scorecard/v5/checks/raw/gitlab"
+	"github.com/ossf/scorecard/v5/clients/forgejorepo"
 	"github.com/ossf/scorecard/v5/clients/githubrepo"
 	"github.com/ossf/scorecard/v5/clients/gitlabrepo"
 	"github.com/ossf/scorecard/v5/clients/localdir"
@@ -61,6 +62,8 @@ func Packaging(c *checker.CheckRequest) checker.CheckResult {
 			err = errGitlab
 		}
 	case *githubrepo.Client:
+		rawData, err = github.Packaging(c)
+	case *forgejorepo.Client:
 		rawData, err = github.Packaging(c)
 	case *gitlabrepo.Client:
 		rawData, err = gitlab.Packaging(c)

@@ -133,7 +133,7 @@ func TokenPermissions(name string,
 			// or undeclared permissions at the job level, this is particularly bad.
 			if hasWritePermissions["jobLevel"][fPath] ||
 				undeclaredPermissions["jobLevel"][fPath] {
-				return checker.CreateMinScoreResult(name, "detected GitHub workflow tokens with excessive permissions")
+				return checker.CreateMinScoreResult(name, "detected workflow tokens with excessive permissions")
 			}
 			score -= 0.5
 		case jobLevelPermissions.Probe:
@@ -168,11 +168,11 @@ func TokenPermissions(name string,
 
 	if score != checker.MaxResultScore {
 		return checker.CreateResultWithScore(name,
-			"detected GitHub workflow tokens with excessive permissions", int(score))
+			"detected workflow tokens with excessive permissions", int(score))
 	}
 
 	return checker.CreateMaxScoreResult(name,
-		"GitHub workflow tokens follow principle of least privilege")
+		"workflow tokens follow principle of least privilege")
 }
 
 func logIfNoWritePermissionsFound(hasWritePermissions map[string]map[string]bool,

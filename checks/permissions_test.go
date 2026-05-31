@@ -458,6 +458,97 @@ func TestGithubTokenPermissions(t *testing.T) {
 	}
 }
 
+func TestForgejoTokenPermissionsAutomaticWriteToken(t *testing.T) {
+	t.Parallel()
+
+	workflow := "on: [push]\njobs:\n  test:\n    runs-on: docker\n    steps:\n      - run: echo test\n"
+	tests := []struct {
+		name  string
+		files map[string]string
+	}{
+		{
+			name: ".forgejo workflow",
+			files: map[string]string{
+				".forgejo/workflows/test.yml": workflow,
+			},
+		},
+		{
+			name: ".github fallback",
+			files: map[string]string{
+				".github/workflows/test.yml": workflow,
+			},
+		},
+		{
+			name: "checks both Forgejo workflow directories",
+			files: map[string]string{
+				".forgejo/workflows/test.yml": workflow,
+				".github/workflows/test.yml":  workflow,
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctrl := gomock.NewController(t)
+			mockRepoClient := mockrepo.NewMockRepoClient(ctrl)
+			mockRepo := mockrepo.NewMockRepo(ctrl)
+			mockRepo.EXPECT().Type().Return(clients.RepoTypeForgejo).AnyTimes()
+			mockRepoClient.EXPECT().ListFiles(gomock.Any()).DoAndReturn(func(predicate func(string) (bool, error)) ([]string, error) {
+				var matched []string
+				for path := range tt.files {
+					ok, err := predicate(path)
+					if err != nil {
+						return nil, err
+					}
+					if ok {
+						matched = append(matched, path)
+					}
+				}
+				return matched, nil
+			}).AnyTimes()
+			readFiles := make(map[string]bool)
+			mockRepoClient.EXPECT().GetFileReader(gomock.Any()).DoAndReturn(func(path string) (io.ReadCloser, error) {
+				readFiles[path] = true
+				return io.NopCloser(strings.NewReader(tt.files[path])), nil
+			}).AnyTimes()
+
+			dl := scut.TestDetailLogger{}
+			c := checker.CheckRequest{
+				RepoClient: mockRepoClient,
+				Repo:       mockRepo,
+				Dlogger:    &dl,
+			}
+
+			res := TokenPermissions(&c)
+			if res.Error != nil {
+				t.Fatalf("TokenPermissions() error = %v", res.Error)
+			}
+			if res.Score != checker.MinResultScore {
+				t.Fatalf("TokenPermissions() score = %d, want %d", res.Score, checker.MinResultScore)
+			}
+			if !strings.Contains(res.Reason, "excessive permissions") {
+				t.Fatalf("TokenPermissions() reason = %q, want excessive permissions", res.Reason)
+			}
+			for path := range tt.files {
+				if !readFiles[path] {
+					t.Fatalf("TokenPermissions() did not read %q", path)
+				}
+			}
+			for _, finding := range res.Findings {
+				if finding.Remediation == nil {
+					continue
+				}
+				if strings.Contains(finding.Remediation.Text, ".forgejo/workflows/") {
+					t.Fatalf("TokenPermissions() remediation = %q, want workflow filename without .forgejo prefix",
+						finding.Remediation.Text)
+				}
+			}
+		})
+	}
+}
+
 func TestGithubTokenPermissionsLineNumber(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

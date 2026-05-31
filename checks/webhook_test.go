@@ -15,6 +15,7 @@
 package checks
 
 import (
+	"fmt"
 	"testing"
 
 	"go.uber.org/mock/gomock"
@@ -125,5 +126,27 @@ func TestWebhooks(t *testing.T) {
 			}
 			ctrl.Finish()
 		})
+	}
+}
+
+func TestWebhooksUnsupportedFeatureIsInconclusive(t *testing.T) {
+	t.Setenv("SCORECARD_EXPERIMENTAL", "true")
+	ctrl := gomock.NewController(t)
+	mockRepo := mockrepo.NewMockRepoClient(ctrl)
+	mockRepo.EXPECT().ListWebhooks().Return(nil, fmt.Errorf("ListWebhooks: %w", clients.ErrUnsupportedFeature))
+	mockRepo.EXPECT().URI().Return("codeberg.org/owner/repo").AnyTimes()
+
+	dl := scut.TestDetailLogger{}
+	req := checker.CheckRequest{
+		RepoClient: mockRepo,
+		Ctx:        t.Context(),
+		Dlogger:    &dl,
+	}
+	res := WebHooks(&req)
+	if res.Error != nil {
+		t.Fatalf("WebHooks() error = %v, want nil", res.Error)
+	}
+	if res.Score != checker.InconclusiveResultScore {
+		t.Fatalf("WebHooks() score = %d, want inconclusive", res.Score)
 	}
 }

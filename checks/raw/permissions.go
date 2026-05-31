@@ -23,6 +23,7 @@ import (
 	"github.com/ossf/scorecard/v5/checker"
 	"github.com/ossf/scorecard/v5/checks/fileparser"
 	"github.com/ossf/scorecard/v5/checks/raw/github"
+	"github.com/ossf/scorecard/v5/clients"
 	sce "github.com/ossf/scorecard/v5/errors"
 	"github.com/ossf/scorecard/v5/finding"
 )
@@ -51,6 +52,10 @@ type permissionCbData struct {
 
 // TokenPermissions runs Token-Permissions check.
 func TokenPermissions(c *checker.CheckRequest) (checker.TokenPermissionsData, error) {
+	if c.Repo != nil && c.Repo.Type() == clients.RepoTypeForgejo {
+		return forgejoTokenPermissions(c)
+	}
+
 	// data is shared across all GitHub workflows.
 	var data permissionCbData
 
@@ -60,6 +65,67 @@ func TokenPermissions(c *checker.CheckRequest) (checker.TokenPermissionsData, er
 	}, validateGitHubActionTokenPermissions, &data)
 
 	return data.results, err
+}
+
+func forgejoTokenPermissions(c *checker.CheckRequest) (checker.TokenPermissionsData, error) {
+	// Forgejo documents an automatic repository write token for normal workflows.
+	// Its docs do not describe GitHub-style permissions as an effective limiter,
+	// so model the documented default instead of trusting those declarations.
+	var data permissionCbData
+	for _, matcher := range actionsWorkflowMatchers(c) {
+		if err := fileparser.OnMatchingFileContentDo(
+			c.RepoClient, matcher, recordForgejoAutomaticTokenPermissions, &data,
+		); err != nil {
+			return checker.TokenPermissionsData{}, err
+		}
+	}
+
+	return data.results, nil
+}
+
+var recordForgejoAutomaticTokenPermissions fileparser.DoWhileTrueOnFileContent = func(path string,
+	content []byte,
+	args ...interface{},
+) (bool, error) {
+	if !fileparser.IsForgejoWorkflowFile(path) {
+		return true, nil
+	}
+	if len(args) != 1 {
+		return false, fmt.Errorf(
+			"recordForgejoAutomaticTokenPermissions requires exactly 1 argument: %w", errInvalidArgLength)
+	}
+	pdata, ok := args[0].(*permissionCbData)
+	if !ok {
+		return false, fmt.Errorf(
+			"recordForgejoAutomaticTokenPermissions requires arg[0] of type *permissionCbData: %w", errInvalidArgType)
+	}
+	if !fileparser.CheckFileContainsCommands(content, "#") {
+		return true, nil
+	}
+
+	pdata.results.NumTokens++
+	name := "FORGEJO_TOKEN"
+	value := "write-all"
+	msg := "Forgejo automatic workflow token has repository write permission; GitHub-style permissions are not a documented limiter"
+	// These entries model a host-provided token, not YAML `permissions:` keys.
+	// Emit both levels so existing Token-Permissions probes see that workflow
+	// steps receive the same repository-write token.
+	for _, location := range []checker.PermissionLocation{checker.PermissionLocationTop, checker.PermissionLocationJob} {
+		loc := location
+		pdata.results.TokenPermissions = append(pdata.results.TokenPermissions, checker.TokenPermission{
+			File: &checker.File{
+				Path:   path,
+				Type:   finding.FileTypeSource,
+				Offset: checker.OffsetDefault,
+			},
+			LocationType: &loc,
+			Name:         &name,
+			Value:        &value,
+			Msg:          &msg,
+			Type:         checker.PermissionLevelWrite,
+		})
+	}
+	return true, nil
 }
 
 // Check file content.

@@ -15,16 +15,16 @@
 package raw
 
 import (
+	"fmt"
+
 	"github.com/ossf/scorecard/v5/checker"
-	sce "github.com/ossf/scorecard/v5/errors"
 )
 
 // WebHook retrieves the raw data for the WebHooks check.
 func WebHook(c *checker.CheckRequest) (checker.WebhooksData, error) {
 	hooksResp, err := c.RepoClient.ListWebhooks()
 	if err != nil {
-		return checker.WebhooksData{},
-			sce.WithMessage(sce.ErrScorecardInternal, "Client.Repositories.ListWebhooks")
+		return checker.WebhooksData{}, fmt.Errorf("Client.Repositories.ListWebhooks: %w", err)
 	}
 	return checker.WebhooksData{
 		Webhooks: hooksResp,

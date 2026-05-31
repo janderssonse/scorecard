@@ -300,13 +300,38 @@ func IsStepWindows(step *actionlint.Step) (bool, error) {
 	return false, nil
 }
 
-// IsWorkflowFile returns true if this is a GitHub workflow file.
+// IsWorkflowFile returns true if this is a GitHub Actions workflow file.
 func IsWorkflowFile(pathfn string) bool {
+	return IsGitHubWorkflowFile(pathfn)
+}
+
+// IsGitHubCompatibleWorkflowFile returns true if this is a GitHub-compatible workflow file.
+func IsGitHubCompatibleWorkflowFile(pathfn string) bool {
+	return isWorkflowFileInDirs(pathfn, true)
+}
+
+// IsGitHubWorkflowFile returns true if this is a GitHub Actions workflow file.
+func IsGitHubWorkflowFile(pathfn string) bool {
+	return isWorkflowFileInDirs(pathfn, false)
+}
+
+// IsForgejoWorkflowFile returns true if this is a Forgejo Actions workflow file.
+func IsForgejoWorkflowFile(pathfn string) bool {
+	return IsGitHubCompatibleWorkflowFile(pathfn)
+}
+
+func isWorkflowFileInDirs(pathfn string, includeForgejo bool) bool {
 	// From https://docs.github.com/en/actions/reference/workflow-syntax-for-github-actions:
 	// "Workflow files use YAML syntax, and must have either a .yml or .yaml file extension."
 	switch path.Ext(pathfn) {
 	case ".yml", ".yaml":
-		return filepath.Dir(strings.ToLower(pathfn)) == ".github/workflows"
+		switch filepath.Dir(strings.ToLower(pathfn)) {
+		case ".github/workflows":
+			return true
+		case ".forgejo/workflows":
+			return includeForgejo
+		}
+		return false
 	default:
 		return false
 	}
@@ -315,7 +340,13 @@ func IsWorkflowFile(pathfn string) bool {
 // IsGithubWorkflowFileCb determines if a file is a workflow
 // as a callback to use for repo client's ListFiles() API.
 func IsGithubWorkflowFileCb(pathfn string) (bool, error) {
-	return IsWorkflowFile(pathfn), nil
+	return IsGitHubWorkflowFile(pathfn), nil
+}
+
+// IsForgejoWorkflowFileCb determines if a file is a Forgejo workflow
+// as a callback to use for repo client's ListFiles() API.
+func IsForgejoWorkflowFileCb(pathfn string) (bool, error) {
+	return IsForgejoWorkflowFile(pathfn), nil
 }
 
 // IsGitHubOwnedAction checks if this is a github specific action.

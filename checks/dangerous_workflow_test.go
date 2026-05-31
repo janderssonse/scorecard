@@ -17,6 +17,7 @@ package checks
 import (
 	"io"
 	"os"
+	"strings"
 	"testing"
 
 	"go.uber.org/mock/gomock"
@@ -61,6 +62,15 @@ func TestDangerousWorkflow(t *testing.T) {
 			},
 		},
 		{
+			name:          "forgejo script injection is a failing score",
+			workflowPaths: []string{".forgejo/workflows/github-workflow-dangerous-pattern-untrusted-script-injection.yml"},
+			err:           nil,
+			expected: scut.TestReturn{
+				Score:        checker.MinResultScore,
+				NumberOfWarn: 1,
+			},
+		},
+		{
 			name: "only safe workflows is passing score",
 			workflowPaths: []string{
 				".github/workflows/github-workflow-dangerous-pattern-safe-trigger.yml",
@@ -80,6 +90,7 @@ func TestDangerousWorkflow(t *testing.T) {
 			mockRepoClient := mockrepo.NewMockRepoClient(ctrl)
 			mockRepoClient.EXPECT().ListFiles(gomock.Any()).Return(tt.workflowPaths, nil)
 			mockRepoClient.EXPECT().GetFileReader(gomock.Any()).DoAndReturn(func(file string) (io.ReadCloser, error) {
+				file = strings.Replace(file, ".forgejo/workflows/", ".github/workflows/", 1)
 				return os.Open("./testdata/" + file)
 			}).AnyTimes()
 

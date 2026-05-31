@@ -115,7 +115,7 @@ func approvedRun(reviewData *checker.CodeReviewData, fs embed.FS, probeID string
 
 func approved(c *checker.Changeset) (bool, error) {
 	switch c.ReviewPlatform {
-	// reviewed outside GitHub / GitLab
+	// reviewed outside the source forge
 	case checker.ReviewPlatformProw,
 		checker.ReviewPlatformGerrit,
 		checker.ReviewPlatformPhabricator,

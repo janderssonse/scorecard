@@ -192,7 +192,7 @@ var searchGitHubActionWorkflowUseRegex fileparser.DoWhileTrueOnFileContent = fun
 	content []byte,
 	args ...interface{},
 ) (bool, error) {
-	if !fileparser.IsWorkflowFile(path) {
+	if !fileparser.IsGitHubCompatibleWorkflowFile(path) {
 		return true, nil
 	}
 

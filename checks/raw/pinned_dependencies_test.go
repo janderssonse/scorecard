@@ -26,6 +26,7 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/ossf/scorecard/v5/checker"
+	"github.com/ossf/scorecard/v5/clients"
 	mockrepo "github.com/ossf/scorecard/v5/clients/mockclients"
 	"github.com/ossf/scorecard/v5/finding"
 	"github.com/ossf/scorecard/v5/internal/dotnet/properties"
@@ -2126,6 +2127,72 @@ func TestCollectGitHubActionsWorkflowPinning(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCollectGitHubActionsWorkflowPinningScansForgejoWorkflowDirectory(t *testing.T) {
+	t.Parallel()
+
+	const workflowPath = ".forgejo/workflows/workflow-not-pinned.yaml"
+	ctrl := gomock.NewController(t)
+	mockRepoClient := mockrepo.NewMockRepoClient(ctrl)
+	mockRepo := mockrepo.NewMockRepo(ctrl)
+	mockRepo.EXPECT().Type().Return(clients.RepoTypeForgejo).AnyTimes()
+	mockRepoClient.EXPECT().ListFiles(gomock.Any()).DoAndReturn(func(predicate func(string) (bool, error)) ([]string, error) {
+		ok, err := predicate(workflowPath)
+		if err != nil || !ok {
+			return nil, err
+		}
+		return []string{workflowPath}, nil
+	}).AnyTimes()
+	mockRepoClient.EXPECT().GetDefaultBranchName().Return("main", nil).AnyTimes()
+	mockRepoClient.EXPECT().URI().Return("codeberg.org/owner/repo").AnyTimes()
+	mockRepoClient.EXPECT().GetFileReader(workflowPath).DoAndReturn(func(string) (io.ReadCloser, error) {
+		return os.Open(filepath.Join("testdata", ".github/workflows/workflow-not-pinned.yaml"))
+	})
+
+	req := checker.CheckRequest{RepoClient: mockRepoClient, Repo: mockRepo}
+	var r checker.PinningDependenciesData
+	if err := collectGitHubActionsWorkflowPinning(&req, &r); err != nil {
+		t.Fatalf("collectGitHubActionsWorkflowPinning() failed: %v", err)
+	}
+	if len(r.Dependencies) == 0 {
+		t.Fatal("collectGitHubActionsWorkflowPinning() found no dependencies, want Forgejo workflow dependencies")
+	}
+	if got := r.Dependencies[0].Location.Path; got != workflowPath {
+		t.Fatalf("dependency path = %q, want %q", got, workflowPath)
+	}
+}
+
+func TestCollectGitHubWorkflowScriptInsecureDownloadsScansForgejoWorkflowDirectory(t *testing.T) {
+	t.Parallel()
+
+	const workflowPath = ".forgejo/workflows/github-workflow-curl-default.yaml"
+	ctrl := gomock.NewController(t)
+	mockRepoClient := mockrepo.NewMockRepoClient(ctrl)
+	mockRepo := mockrepo.NewMockRepo(ctrl)
+	mockRepo.EXPECT().Type().Return(clients.RepoTypeForgejo).AnyTimes()
+	mockRepoClient.EXPECT().ListFiles(gomock.Any()).DoAndReturn(func(predicate func(string) (bool, error)) ([]string, error) {
+		ok, err := predicate(workflowPath)
+		if err != nil || !ok {
+			return nil, err
+		}
+		return []string{workflowPath}, nil
+	}).AnyTimes()
+	mockRepoClient.EXPECT().GetFileReader(workflowPath).DoAndReturn(func(string) (io.ReadCloser, error) {
+		return os.Open(filepath.Join("testdata", ".github/workflows/github-workflow-curl-default.yaml"))
+	})
+
+	req := checker.CheckRequest{RepoClient: mockRepoClient, Repo: mockRepo}
+	var r checker.PinningDependenciesData
+	if err := collectGitHubWorkflowScriptInsecureDownloads(&req, &r); err != nil {
+		t.Fatalf("collectGitHubWorkflowScriptInsecureDownloads() failed: %v", err)
+	}
+	if len(r.Dependencies) == 0 {
+		t.Fatal("collectGitHubWorkflowScriptInsecureDownloads() found no dependencies, want Forgejo workflow downloads")
+	}
+	if got := r.Dependencies[0].Location.Path; got != workflowPath {
+		t.Fatalf("dependency path = %q, want %q", got, workflowPath)
 	}
 }
 

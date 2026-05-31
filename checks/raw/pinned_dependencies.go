@@ -607,10 +607,14 @@ var validateDockerfilesPinning fileparser.DoWhileTrueOnFileContent = func(
 }
 
 func collectGitHubWorkflowScriptInsecureDownloads(c *checker.CheckRequest, r *checker.PinningDependenciesData) error {
-	return fileparser.OnMatchingFileContentDo(c.RepoClient, fileparser.PathMatcher{
-		Pattern:       ".github/workflows/*",
-		CaseSensitive: false,
-	}, validateGitHubWorkflowIsFreeOfInsecureDownloads, r)
+	for _, matcher := range actionsWorkflowMatchers(c) {
+		if err := fileparser.OnMatchingFileContentDo(
+			c.RepoClient, matcher, validateGitHubWorkflowIsFreeOfInsecureDownloads, r,
+		); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // validateGitHubWorkflowIsFreeOfInsecureDownloads checks if the workflow file downloads dependencies that are unpinned.
@@ -620,7 +624,7 @@ var validateGitHubWorkflowIsFreeOfInsecureDownloads fileparser.DoWhileTrueOnFile
 	content []byte,
 	args ...interface{},
 ) (bool, error) {
-	if !fileparser.IsWorkflowFile(pathfn) {
+	if !fileparser.IsGitHubCompatibleWorkflowFile(pathfn) {
 		return true, nil
 	}
 
@@ -710,12 +714,10 @@ var validateGitHubWorkflowIsFreeOfInsecureDownloads fileparser.DoWhileTrueOnFile
 
 // Check pinning of github actions in workflows.
 func collectGitHubActionsWorkflowPinning(c *checker.CheckRequest, r *checker.PinningDependenciesData) error {
-	err := fileparser.OnMatchingFileContentDo(c.RepoClient, fileparser.PathMatcher{
-		Pattern:       ".github/workflows/*",
-		CaseSensitive: true,
-	}, validateGitHubActionWorkflow, r)
-	if err != nil {
-		return err
+	for _, matcher := range actionsWorkflowMatchers(c) {
+		if err := fileparser.OnMatchingFileContentDo(c.RepoClient, matcher, validateGitHubActionWorkflow, r); err != nil {
+			return err
+		}
 	}
 	//nolint:errcheck
 	remediationMetadata, _ := remediation.New(c)
@@ -741,7 +743,7 @@ var validateGitHubActionWorkflow fileparser.DoWhileTrueOnFileContent = func(
 	content []byte,
 	args ...interface{},
 ) (bool, error) {
-	if !fileparser.IsWorkflowFile(pathfn) {
+	if !fileparser.IsGitHubCompatibleWorkflowFile(pathfn) {
 		return true, nil
 	}
 

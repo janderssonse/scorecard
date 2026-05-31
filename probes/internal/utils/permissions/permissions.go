@@ -71,7 +71,7 @@ func CreateFalseFinding(r checker.TokenPermission,
 
 	if r.File != nil {
 		f = f.WithLocation(r.File.Location())
-		workflowPath := strings.TrimPrefix(f.Location.Path, ".github/workflows/")
+		workflowPath := workflowName(f.Location.Path)
 		f = f.WithRemediationMetadata(map[string]string{"workflow": workflowPath})
 	}
 	if metadata != nil {
@@ -100,7 +100,7 @@ func ReadTrueLevelFinding(probe string,
 	}
 	if r.File != nil {
 		f = f.WithLocation(r.File.Location())
-		workflowPath := strings.TrimPrefix(f.Location.Path, ".github/workflows/")
+		workflowPath := workflowName(f.Location.Path)
 		f = f.WithRemediationMetadata(map[string]string{"workflow": workflowPath})
 	}
 	if metadata != nil {
@@ -125,7 +125,7 @@ func CreateNoneFinding(probe string,
 	}
 	if r.File != nil {
 		f = f.WithLocation(r.File.Location())
-		workflowPath := strings.TrimPrefix(f.Location.Path, ".github/workflows/")
+		workflowPath := workflowName(f.Location.Path)
 		f = f.WithRemediationMetadata(map[string]string{"workflow": workflowPath})
 	}
 	if metadata != nil {
@@ -134,6 +134,11 @@ func CreateNoneFinding(probe string,
 
 	f = f.WithValue("permissionLevel", string(r.Type))
 	return f, nil
+}
+
+func workflowName(path string) string {
+	path = strings.TrimPrefix(path, ".github/workflows/")
+	return strings.TrimPrefix(path, ".forgejo/workflows/")
 }
 
 func CreateUndeclaredFinding(probe string,

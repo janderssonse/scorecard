@@ -15,9 +15,12 @@
 package checks
 
 import (
+	"errors"
+
 	"github.com/ossf/scorecard/v5/checker"
 	"github.com/ossf/scorecard/v5/checks/evaluation"
 	"github.com/ossf/scorecard/v5/checks/raw"
+	"github.com/ossf/scorecard/v5/clients"
 	sce "github.com/ossf/scorecard/v5/errors"
 	"github.com/ossf/scorecard/v5/probes"
 	"github.com/ossf/scorecard/v5/probes/zrunner"
@@ -38,6 +41,9 @@ func init() {
 func Contributors(c *checker.CheckRequest) checker.CheckResult {
 	rawData, err := raw.Contributors(c)
 	if err != nil {
+		if errors.Is(err, clients.ErrUnsupportedFeature) {
+			return checker.CreateInconclusiveResult(CheckContributors, "contributors are unavailable")
+		}
 		e := sce.WithMessage(sce.ErrScorecardInternal, err.Error())
 		return checker.CreateRuntimeErrorResult(CheckContributors, e)
 	}

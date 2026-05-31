@@ -16,6 +16,7 @@ package raw
 
 import (
 	"fmt"
+	"io"
 	"regexp"
 	"strings"
 
@@ -23,6 +24,7 @@ import (
 
 	"github.com/ossf/scorecard/v5/checker"
 	"github.com/ossf/scorecard/v5/checks/fileparser"
+	"github.com/ossf/scorecard/v5/clients"
 	sce "github.com/ossf/scorecard/v5/errors"
 	"github.com/ossf/scorecard/v5/finding"
 )
@@ -77,14 +79,37 @@ var (
 
 // DangerousWorkflow retrieves the raw data for the DangerousWorkflow check.
 func DangerousWorkflow(c *checker.CheckRequest) (checker.DangerousWorkflowData, error) {
-	// data is shared across all GitHub workflows.
 	var data checker.DangerousWorkflowData
-	err := fileparser.OnMatchingFileContentDo(c.RepoClient, fileparser.PathMatcher{
-		Pattern:       ".github/workflows/*",
-		CaseSensitive: false,
-	}, validateGitHubActionWorkflowPatterns, &data)
+	workflowFileCb := fileparser.IsGithubWorkflowFileCb
+	if c.Repo != nil && c.Repo.Type() == clients.RepoTypeForgejo {
+		workflowFileCb = fileparser.IsForgejoWorkflowFileCb
+	}
+	workflowFiles, err := c.RepoClient.ListFiles(workflowFileCb)
+	if err != nil {
+		return data, fmt.Errorf("RepoClient.ListFiles: %w", err)
+	}
 
-	return data, err
+	for _, workflowFile := range workflowFiles {
+		reader, err := c.RepoClient.GetFileReader(workflowFile)
+		if err != nil {
+			return data, fmt.Errorf("RepoClient.GetFileReader: %w", err)
+		}
+		content, err := io.ReadAll(reader)
+		reader.Close()
+		if err != nil {
+			return data, fmt.Errorf("reading file: %w", err)
+		}
+
+		continueIter, err := validateGitHubActionWorkflowPatterns(workflowFile, content, &data)
+		if err != nil {
+			return data, err
+		}
+		if !continueIter {
+			break
+		}
+	}
+
+	return data, nil
 }
 
 // Check file content.
@@ -92,7 +117,7 @@ var validateGitHubActionWorkflowPatterns fileparser.DoWhileTrueOnFileContent = f
 	content []byte,
 	args ...interface{},
 ) (bool, error) {
-	if !fileparser.IsWorkflowFile(path) {
+	if !fileparser.IsGitHubCompatibleWorkflowFile(path) {
 		return true, nil
 	}
 

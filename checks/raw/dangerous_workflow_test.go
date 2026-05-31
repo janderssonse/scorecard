@@ -18,6 +18,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -189,6 +190,11 @@ func TestGithubDangerousWorkflow(t *testing.T) {
 			expected: ret{nb: 1},
 		},
 		{
+			name:     "run forgejo script injection",
+			filename: ".forgejo/workflows/github-workflow-dangerous-pattern-untrusted-script-injection.yml",
+			expected: ret{nb: 1},
+		},
+		{
 			name:     "run safe script injection",
 			filename: ".github/workflows/github-workflow-dangerous-pattern-trusted-script-injection.yml",
 			expected: ret{nb: 0},
@@ -222,6 +228,7 @@ func TestGithubDangerousWorkflow(t *testing.T) {
 			mockRepoClient := mockrepo.NewMockRepoClient(ctrl)
 			mockRepoClient.EXPECT().ListFiles(gomock.Any()).Return([]string{tt.filename}, nil)
 			mockRepoClient.EXPECT().GetFileReader(gomock.Any()).DoAndReturn(func(file string) (io.ReadCloser, error) {
+				file = strings.Replace(file, ".forgejo/workflows/", ".github/workflows/", 1)
 				return os.Open("../testdata/" + file)
 			})
 
