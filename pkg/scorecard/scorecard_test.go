@@ -200,6 +200,44 @@ func TestRun(t *testing.T) {
 	}
 }
 
+func TestRunForgejoCodeReview(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	mockRepoClient := mockrepo.NewMockRepoClient(ctrl)
+	repo := mockrepo.NewMockRepo(ctrl)
+
+	repo.EXPECT().URI().Return("codeberg.org/forgejo/forgejo").AnyTimes()
+	repo.EXPECT().Host().Return("codeberg.org").AnyTimes()
+	repo.EXPECT().Type().Return(clients.RepoTypeForgejo).AnyTimes()
+	mockRepoClient.EXPECT().InitRepo(repo, clients.HeadSHA, 0).Return(nil)
+	mockRepoClient.EXPECT().Close().Return(nil)
+	mockRepoClient.EXPECT().GetDefaultBranchName().Return("forgejo", nil)
+	mockRepoClient.EXPECT().LocalPath().Return("/tmp/scorecard-forgejo", nil)
+	mockRepoClient.EXPECT().GetFileReader(gomock.Any()).Return(nil, fmt.Errorf("not found")).AnyTimes()
+	mockRepoClient.EXPECT().ListCommits().Return([]clients.Commit{
+		{
+			SHA: "abcdef",
+			Message: "Merge pull request\n\nReviewed-on: https://codeberg.org/forgejo/forgejo/pulls/1\n" +
+				"Reviewed-by: Reviewer <reviewer@noreply.codeberg.org>",
+		},
+	}, nil).AnyTimes()
+
+	got, err := Run(t.Context(), repo,
+		WithChecks([]string{"Code-Review"}),
+		WithRepoClient(mockRepoClient),
+	)
+	if err != nil {
+		t.Fatalf("Run() failed: %v", err)
+	}
+	if len(got.Checks) != 1 {
+		t.Fatalf("Run() checks length = %d, want 1", len(got.Checks))
+	}
+	if got.Checks[0].Name != "Code-Review" {
+		t.Fatalf("Run() check name = %q, want Code-Review", got.Checks[0].Name)
+	}
+}
+
 func TestRun_WithProbes(t *testing.T) {
 	t.Parallel()
 	// These values depend on the environment,

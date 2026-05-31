@@ -94,7 +94,7 @@ func (o *Options) AddFlags(cmd *cobra.Command) {
 		&o.Repo,
 		FlagRepo,
 		o.Repo,
-		"repository to check (valid inputs: \"owner/repo\", \"github.com/owner/repo\", \"https://github.com/repo\")",
+		"repository to check (valid inputs: \"owner/repo\", \"github.com/owner/repo\", \"codeberg.org/owner/repo\", \"https://github.com/owner/repo\")",
 	)
 
 	cmd.Flags().StringSliceVar(
@@ -102,7 +102,7 @@ func (o *Options) AddFlags(cmd *cobra.Command) {
 		FlagRepos,
 		o.Repos,
 		"repositories to check (<repo1>,<repo2>, ...). Each repo must be one of:"+
-			" \"owner/repo\", \"github.com/owner/repo\", \"https://github.com/repo\"",
+			" \"owner/repo\", \"github.com/owner/repo\", \"codeberg.org/owner/repo\", \"https://github.com/owner/repo\"",
 	)
 
 	cmd.Flags().StringVar(
@@ -110,7 +110,7 @@ func (o *Options) AddFlags(cmd *cobra.Command) {
 		FlagOrg,
 		o.Org,
 		"scans all non-archived repositories in an organization. "+
-			"Currently only supports GitHub, e.g., 'github.com/ossf' or 'ossf'",
+			"Supports GitHub bare names and hosted Forgejo orgs/users, e.g., 'github.com/ossf', 'ossf', or 'codeberg.org/Codeberg'",
 	)
 
 	cmd.Flags().StringVar(

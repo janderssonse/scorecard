@@ -21,6 +21,7 @@ import (
 
 	"github.com/ossf/scorecard/v5/clients"
 	azdorepo "github.com/ossf/scorecard/v5/clients/azuredevopsrepo"
+	forgejorepo "github.com/ossf/scorecard/v5/clients/forgejorepo"
 	ghrepo "github.com/ossf/scorecard/v5/clients/githubrepo"
 	glrepo "github.com/ossf/scorecard/v5/clients/gitlabrepo"
 	"github.com/ossf/scorecard/v5/clients/localdir"
@@ -61,9 +62,16 @@ func GetClients(ctx context.Context, repoURI, localURI string, logger *log.Logge
 	_, experimental := os.LookupEnv("SCORECARD_EXPERIMENTAL")
 	var repoClient clients.RepoClient
 
-	repo, makeRepoError = glrepo.MakeGitlabRepo(repoURI)
+	repo, makeRepoError = forgejorepo.MakeForgejoRepo(repoURI)
 	if repo != nil && makeRepoError == nil {
-		repoClient, makeRepoError = glrepo.CreateGitlabClient(ctx, repo.Host())
+		repoClient = forgejorepo.CreateForgejoClient(ctx)
+	}
+
+	if makeRepoError != nil || repo == nil {
+		repo, makeRepoError = glrepo.MakeGitlabRepo(repoURI)
+		if repo != nil && makeRepoError == nil {
+			repoClient, makeRepoError = glrepo.CreateGitlabClient(ctx, repo.Host())
+		}
 	}
 
 	if experimental && (makeRepoError != nil || repo == nil) {

@@ -31,6 +31,7 @@ import (
 	"github.com/ossf/scorecard/v5/checker"
 	"github.com/ossf/scorecard/v5/clients"
 	"github.com/ossf/scorecard/v5/clients/azuredevopsrepo"
+	"github.com/ossf/scorecard/v5/clients/forgejorepo"
 	"github.com/ossf/scorecard/v5/clients/githubrepo"
 	"github.com/ossf/scorecard/v5/clients/gitlabrepo"
 	"github.com/ossf/scorecard/v5/clients/localdir"
@@ -244,11 +245,11 @@ func printCheckResults(repo string, enabledChecks checker.CheckNameToFnMap) {
 }
 
 // makeRepo helps turn a URI into the appropriate clients.Repo.
-// currently this is a decision between GitHub, GitLab, and Azure DevOps,
+// currently this is a decision between GitHub, Forgejo, GitLab, and Azure DevOps,
 // but may expand in the future.
 func makeRepo(uri string) (clients.Repo, error) {
 	var repo clients.Repo
-	var errGitHub, errGitLab, errAzureDevOps error
+	var errGitHub, errForgejo, errGitLab, errAzureDevOps error
 	var compositeErr error
 
 	repo, errGitHub = githubrepo.MakeGithubRepo(uri)
@@ -256,6 +257,12 @@ func makeRepo(uri string) (clients.Repo, error) {
 		return repo, nil
 	}
 	compositeErr = errors.Join(compositeErr, errGitHub)
+
+	repo, errForgejo = forgejorepo.MakeForgejoRepo(uri)
+	if errForgejo == nil {
+		return repo, nil
+	}
+	compositeErr = errors.Join(compositeErr, errForgejo)
 
 	repo, errGitLab = gitlabrepo.MakeGitlabRepo(uri)
 	if errGitLab == nil {
@@ -272,7 +279,7 @@ func makeRepo(uri string) (clients.Repo, error) {
 		compositeErr = errors.Join(compositeErr, errAzureDevOps)
 	}
 
-	return nil, fmt.Errorf("unable to parse as github, gitlab, or azuredevops: %w", compositeErr)
+	return nil, fmt.Errorf("unable to parse as GitHub, Forgejo, GitLab, or Azure DevOps: %w", compositeErr)
 }
 
 // processRepo performs the scanning and formatting for a single repo URI.

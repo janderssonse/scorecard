@@ -29,6 +29,7 @@ import (
 	"github.com/ossf/scorecard/v5/checker"
 	"github.com/ossf/scorecard/v5/clients"
 	"github.com/ossf/scorecard/v5/clients/azuredevopsrepo"
+	"github.com/ossf/scorecard/v5/clients/forgejorepo"
 	"github.com/ossf/scorecard/v5/clients/githubrepo"
 	"github.com/ossf/scorecard/v5/clients/gitlabrepo"
 	"github.com/ossf/scorecard/v5/clients/localdir"
@@ -411,6 +412,10 @@ func Run(ctx context.Context, repo clients.Repo, opts ...Option) (Result, error)
 			if err != nil {
 				return Result{}, fmt.Errorf("creating gitlab client: %w", err)
 			}
+		}
+	case *forgejorepo.Repo:
+		if c.client == nil {
+			c.client = forgejorepo.CreateForgejoClient(ctx)
 		}
 	case *azuredevopsrepo.Repo:
 		if c.client == nil {

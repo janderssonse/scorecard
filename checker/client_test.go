@@ -81,6 +81,19 @@ func TestGetClients(t *testing.T) {
 			wantErr:               false,
 		},
 		{
+			name: "repoURI is forgejo which is supported",
+			args: args{
+				ctx:      t.Context(),
+				repoURI:  "https://codeberg.org/forgejo/forgejo",
+				localURI: "",
+			},
+			shouldOSSFuzzBeNil:    false,
+			shouldRepoClientBeNil: false,
+			shouldVulnClientBeNil: false,
+			shouldRepoBeNil:       false,
+			wantErr:               false,
+		},
+		{
 			name: "repoURI is corp github host",
 			args: args{
 				ctx:      t.Context(),
