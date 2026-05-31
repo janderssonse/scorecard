@@ -126,7 +126,7 @@ metrics. Prominent projects that use Scorecard include:
 ### View a Project's Score
 
 To see scores for projects regularly scanned by Scorecard, navigate to the [webviewer](https://scorecard.dev/viewer/?uri=). You can also replace the placeholder text (platform, user/org, and repository name) in the following template link to generate a custom Scorecard link for a repo:
-`https://scorecard.dev/viewer/?uri=<github_or_gitlab>.com/<user_name_or_org>/<repository_name>`
+`https://scorecard.dev/viewer/?uri=<host>/<user_name_or_org>/<repository_name>`
 
 For example:
  - [https://scorecard.dev/viewer/?uri=github.com/ossf/scorecard](https://scorecard.dev/viewer/?uri=github.com/ossf/scorecard)
@@ -493,6 +493,51 @@ export GL_HOST=foo.com/bar
 scorecard --repo foo.com/bar/<org>/<project>
 ```
 
+##### Using a Forgejo Repository
+
+Scorecard supports Forgejo 15.0 and newer. Codeberg is supported directly as the
+reference Forgejo deployment:
+
+```bash
+scorecard --repo=codeberg.org/<owner>/<repo>
+scorecard --repo=https://codeberg.org/<owner>/<repo>
+```
+
+Public Codeberg repositories can be scanned without a token. Some checks use
+Forgejo APIs that may require authentication or maintainer permissions. To use an
+API token, set `FORGEJO_AUTH_TOKEN`. It takes precedence over
+`CODEBERG_AUTH_TOKEN`, which is accepted only as a Codeberg fallback when
+`FORGEJO_AUTH_TOKEN` is not set.
+
+For full Forgejo coverage, use a Forgejo access token with read-scoped
+`repository`, `issue`, `organization`, and `user` permissions. Repository-admin
+metadata, such as webhooks and detailed branch-protection fields, also requires
+that the token owner has repository admin or owner visibility and that the token
+access mode does not restrict administrator capabilities.
+
+```bash
+export FORGEJO_AUTH_TOKEN=token
+scorecard --repo=codeberg.org/<owner>/<repo>
+```
+
+For self-hosted Forgejo 15.0+ instances, set `FORGEJO_HOST` to the host, without
+the repository owner or repository name. Bare `owner/repo` inputs continue to
+resolve as GitHub repositories.
+
+```bash
+export FORGEJO_HOST=forgejo.example.com
+export FORGEJO_AUTH_TOKEN=token
+
+scorecard --repo=forgejo.example.com/<owner>/<repo>
+```
+
+Organization and user scans are supported for hosted Forgejo inputs. Bare
+`--org=<owner>` remains GitHub behavior.
+
+```bash
+scorecard --org=codeberg.org/Codeberg
+```
+
 ##### Using GitHub Enterprise Server (GHES) based Repository
 
 To use a GitHub Enterprise host `github.corp.com`, use the `GH_HOST` environment variable.
@@ -539,29 +584,39 @@ These may be specified with the `--format` flag. For example, `--format=json`.
 
 ### Scorecard Checks
 
-The following checks are all run against the target project by default:
+The following table summarizes Scorecard checks. Checks marked `EXPERIMENTAL`
+require `SCORECARD_EXPERIMENTAL` to be set and are not run by default.
 
-Name        | Description                               | Risk Level | Token Required  | GitLab Support | Note
------------ | ----------------------------------------- | ---------- | --------------- | -------------- | --- |
-[Binary-Artifacts](docs/checks.md#binary-artifacts)             | Is the project free of checked-in binaries?     | High               | PAT, GITHUB_TOKEN   | Supported |
-[Branch-Protection](docs/checks.md#branch-protection)           | Does the project use [Branch Protection](https://docs.github.com/en/free-pro-team@latest/github/administering-a-repository/about-protected-branches) ?                                                                                                                                                                       | High | PAT (`repo` or `repo> public_repo`), GITHUB_TOKEN    | Supported (see notes) | certain settings are only supported with a maintainer PAT
-[CI-Tests](docs/checks.md#ci-tests)                             | Does the project run tests in CI, e.g. [GitHub Actions](https://docs.github.com/en/free-pro-team@latest/actions), [Prow](https://github.com/kubernetes/test-infra/tree/master/prow)?                                                                                                                                         | Low | PAT, GITHUB_TOKEN   | Supported
-[CII-Best-Practices](docs/checks.md#cii-best-practices)         | Has the project earned an [OpenSSF (formerly CII) Best Practices Badge](https://www.bestpractices.dev) at the passing, silver, or gold level?                                                                                                                                                                 | Low  | PAT, GITHUB_TOKEN   | Validating |
-[Code-Review](docs/checks.md#code-review)                       | Does the project practice code review before code is merged?                                                                                                                                                                                                                                                                 | High | PAT, GITHUB_TOKEN   | Supported |
-[Contributors](docs/checks.md#contributors)                     | Does the project have contributors from at least two different organizations?                                                                                                                                                                                                                                                | Low | PAT, GITHUB_TOKEN   | Validating |
-[Dangerous-Workflow](docs/checks.md#dangerous-workflow)         | Does the project avoid dangerous coding patterns in GitHub Action workflows?                                                                                                                                                                                                                                                 | Critical | PAT, GITHUB_TOKEN   | Unsupported |
-[Dependency-Update-Tool](docs/checks.md#dependency-update-tool) | Does the project use tools to help update its dependencies?                                                                                                                                                                                                                                                                  | High | PAT, GITHUB_TOKEN   | Supported |
-[Fuzzing](docs/checks.md#fuzzing)                               | Does the project use fuzzing tools, e.g. [OSS-Fuzz](https://github.com/google/oss-fuzz), [QuickCheck](https://hackage.haskell.org/package/QuickCheck) or [fast-check](https://fast-check.dev/)?                                                                                                                                                                                                                                     | Medium | PAT, GITHUB_TOKEN   | Validating
-[License](docs/checks.md#license)                               | Does the project declare a license?                                                                                                                                                                                                                                                                                          | Low | PAT, GITHUB_TOKEN   | Validating |
-[Maintained](docs/checks.md#maintained)                         | Is the project at least 90 days old, and maintained?                                                                                                                                                                                                                                                                                                   | High | PAT, GITHUB_TOKEN   | Validating |
-[Pinned-Dependencies](docs/checks.md#pinned-dependencies)       | Does the project declare and pin [dependencies](https://docs.github.com/en/free-pro-team@latest/github/visualizing-repository-data-with-graphs/about-the-dependency-graph#supported-package-ecosystems)?                                                                                                                     | Medium | PAT, GITHUB_TOKEN   | Validating |
-[Packaging](docs/checks.md#packaging)                           | Does the project build and publish official packages from CI/CD, e.g. [GitHub Publishing](https://docs.github.com/en/free-pro-team@latest/actions/guides/about-packaging-with-github-actions#workflows-for-publishing-packages) ?                                                                                            | Medium | PAT, GITHUB_TOKEN   | Validating |
-[SAST](docs/checks.md#sast)                                     | Does the project use static code analysis tools, e.g. [CodeQL](https://docs.github.com/en/free-pro-team@latest/github/finding-security-vulnerabilities-and-errors-in-your-code/enabling-code-scanning-for-a-repository#enabling-code-scanning-using-actions), [LGTM (deprecated)](https://lgtm.com), [SonarCloud](https://sonarcloud.io)? | Medium | PAT, GITHUB_TOKEN   | Unsupported |
-[Security-Policy](docs/checks.md#security-policy)               | Does the project contain a [security policy](https://docs.github.com/en/free-pro-team@latest/github/managing-security-vulnerabilities/adding-a-security-policy-to-your-repository)?                                                                                                                                          | Medium | PAT, GITHUB_TOKEN   | Validating |
-[Signed-Releases](docs/checks.md#signed-releases)               | Does the project cryptographically [sign releases](https://wiki.debian.org/Creating%20signed%20GitHub%20releases)?                                                                                                                                                                                                           | High | PAT, GITHUB_TOKEN   | Validating |
-[Token-Permissions](docs/checks.md#token-permissions)           | Does the project declare GitHub workflow tokens as [read only](https://docs.github.com/en/actions/reference/authentication-in-a-workflow)?                                                                                                                                                                                   | High | PAT, GITHUB_TOKEN   | Unsupported |
-[Vulnerabilities](docs/checks.md#vulnerabilities)               | Does the project have unfixed vulnerabilities? Uses the [OSV service](https://osv.dev).                                                                                                                                                                                                                                      | High | PAT, GITHUB_TOKEN   | Validating |
-[Webhooks](docs/checks.md#webhooks)                             | Does the webhook defined in the repository have a token configured to authenticate the origins of requests?                                                                                                                                                                                                                                      | Critical | maintainer PAT (`admin: repo_hook` or `admin> read:repo_hook` [doc](https://docs.github.com/en/rest/webhooks/repo-config#get-a-webhook-configuration-for-a-repository)  |  | EXPERIMENTAL
+Name | Description | Risk Level | Supported Repos | Note
+--- | --- | --- | --- | ---
+[Binary-Artifacts](docs/checks.md#binary-artifacts) | Is the project free of checked-in binaries? | High | GitHub, GitLab, Azure DevOps, Forgejo, local |
+[Branch-Protection](docs/checks.md#branch-protection) | Does the project use branch protection settings? | High | GitHub, GitLab, Azure DevOps, Forgejo | Some settings require a maintainer or admin token.
+[CI-Tests](docs/checks.md#ci-tests) | Does the project run tests in CI? | Low | GitHub, GitLab, Azure DevOps, Forgejo |
+[CII-Best-Practices](docs/checks.md#cii-best-practices) | Has the project earned an OpenSSF Best Practices Badge? | Low | GitHub, GitLab, Azure DevOps, Forgejo |
+[Code-Review](docs/checks.md#code-review) | Does the project practice code review before code is merged? | High | GitHub, GitLab, Azure DevOps, Forgejo |
+[Contributors](docs/checks.md#contributors) | Does the project have contributors from multiple organizations? | Low | GitHub, Azure DevOps, Forgejo | Forgejo requires a token with access to contributor organization data.
+[Dangerous-Workflow](docs/checks.md#dangerous-workflow) | Does the project avoid dangerous coding patterns in GitHub-compatible Actions workflows? | Critical | GitHub, Forgejo, local |
+[Dependency-Update-Tool](docs/checks.md#dependency-update-tool) | Does the project use tools to help update its dependencies? | High | GitHub, GitLab, Azure DevOps, Forgejo, local |
+[Fuzzing](docs/checks.md#fuzzing) | Does the project use fuzzing tools? | Medium | GitHub, GitLab, Azure DevOps, Forgejo, local |
+[License](docs/checks.md#license) | Does the project declare a license? | Low | GitHub, GitLab, Azure DevOps, Forgejo, local |
+[Maintained](docs/checks.md#maintained) | Is the project at least 90 days old, and maintained? | High | GitHub, GitLab, Forgejo |
+[Packaging](docs/checks.md#packaging) | Does the project build and publish official packages from CI/CD? | Medium | GitHub, Forgejo, local |
+[Pinned-Dependencies](docs/checks.md#pinned-dependencies) | Does the project declare and pin dependencies? | Medium | GitHub, GitLab, Azure DevOps, Forgejo, local |
+[SAST](docs/checks.md#sast) | Does the project use static code analysis tools? | Medium | GitHub, Azure DevOps, Forgejo, local |
+[SBOM](docs/checks.md#sbom) | Does the project maintain a Software Bill of Materials? | Medium | GitHub, GitLab, Forgejo | EXPERIMENTAL
+[Security-Policy](docs/checks.md#security-policy) | Does the project contain a security policy? | Medium | GitHub, GitLab, Azure DevOps, Forgejo, local |
+[Signed-Releases](docs/checks.md#signed-releases) | Does the project cryptographically sign releases? | High | GitHub, Forgejo |
+[Token-Permissions](docs/checks.md#token-permissions) | Do the project's workflow tokens follow least privilege? | High | GitHub, Forgejo, local |
+[Vulnerabilities](docs/checks.md#vulnerabilities) | Does the project have unfixed vulnerabilities? | High | GitHub, GitLab, Azure DevOps, Forgejo, local |
+[Webhooks](docs/checks.md#webhooks) | Do repository webhooks use tokens to authenticate requests? | Critical | GitHub, Forgejo | EXPERIMENTAL; requires a maintainer/admin token.
+
+Forgejo support uses git plus Forgejo APIs where available. Checks that depend
+on pull-request, branch-protection, Actions, webhook, or organization metadata
+may be incomplete, inconclusive, or lower-confidence without host support and
+appropriate token permissions.
+Every GitLab-supported check in this table is also listed as Forgejo-supported
+where the Forgejo v15+ data source is implemented; several workflow and release
+checks are Forgejo-supported even though GitLab is not listed for those checks.
 
 ### Detailed Checks Documentation
 
@@ -578,7 +633,7 @@ For a guide to the checks you should use when getting started, see the [beginner
 
 [Two-factor Authentication (2FA)](https://docs.github.com/en/authentication/securing-your-account-with-two-factor-authentication-2fa/about-two-factor-authentication) adds an extra layer of security when logging into websites or apps. 2FA protects your account if your password is compromised by requiring a second form of authentication, such as codes sent via SMS or authentication app, or touching a physical security key.
 
-We strongly recommend that you enable 2FA on any important accounts where it is available. 2FA is not a Scorecard check because GitHub and GitLab do not make that data about user accounts public. Arguably, this data should always remain private, since accounts without 2FA are so vulnerable to attack.
+We strongly recommend that you enable 2FA on any important accounts where it is available. 2FA is not a Scorecard check because GitHub, GitLab, and Forgejo do not make that data about user accounts public. Arguably, this data should always remain private, since accounts without 2FA are so vulnerable to attack.
 
 Though it is not an official check, we urge all project maintainers to enable 2FA to protect their projects from compromise.
 
