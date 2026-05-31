@@ -62,6 +62,7 @@ type Client struct {
 	releasesErr        error
 	languagesOnce      sync.Once
 	languages          []clients.Language
+	languagesErr       error
 	publicMembersOnce  sync.Once
 	publicMemberLogins map[string]bool
 	publicMemberErr    error
@@ -90,6 +91,7 @@ func (c *Client) InitRepo(inputRepo clients.Repo, commitSHA string, commitDepth 
 	c.releasesErr = nil
 	c.languagesOnce = sync.Once{}
 	c.languages = nil
+	c.languagesErr = nil
 	c.publicMembersOnce = sync.Once{}
 	c.publicMemberLogins = nil
 	c.publicMemberErr = nil
