@@ -57,7 +57,7 @@ please [contribute](../CONTRIBUTING.md)!
 	if err != nil {
 		panic(err)
 	}
-	for _, k := range keys {
+	for i, k := range keys {
 		_, err := f.WriteString("## " + k + " \n\n")
 		if err != nil {
 			panic(err)
@@ -80,9 +80,11 @@ please [contribute](../CONTRIBUTING.md)!
 				panic(err)
 			}
 		}
-		_, err = f.WriteString("\n")
-		if err != nil {
-			panic(err)
+		if i < len(keys)-1 {
+			_, err = f.WriteString("\n")
+			if err != nil {
+				panic(err)
+			}
 		}
 	}
 }
